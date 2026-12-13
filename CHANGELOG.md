@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The licence is now AGPL-3.0.** Anyone who runs a changed copy for others over a network must share their changes.
+
 ## 0.3.1 (2026-10-18)
 
 - **Says which build it is when it starts serving**: the first line it prints is the version and the commit it was built from, `sas-exporter v0.3.1 (1a2b3c4)`, and `sas-exporter version` prints the same.

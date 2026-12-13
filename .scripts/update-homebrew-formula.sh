@@ -26,7 +26,7 @@ class SasExporter < Formula
   homepage "https://github.com/katbyte/sas-exporter"
   url "https://github.com/katbyte/sas-exporter/archive/refs/tags/${TAG}.tar.gz"
   sha256 "${SHA256}"
-  license "GPL-3.0-only"
+  license "AGPL-3.0-only"
   head "https://github.com/katbyte/sas-exporter.git", branch: "main"
 
   depends_on "go" => :build
