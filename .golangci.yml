@@ -92,6 +92,11 @@ linters:
       - path: 'acceptance/.*\.go'
         linters:
           - paralleltest
+      # a made-up sysfs can be read by anyone, as the kernel's is: the live test hands it to a container that runs as someone else
+      - path: 'lib/sysfs/sysfstest/'
+        text: 'G30[16]:'
+        linters:
+          - gosec
       # the idiomatic `if err := f(); err != nil` scoping shadows err on purpose; still flag other variables
       # and err shadows outside the if-statement form (source scopes the rule to the if idiom only)
       - text: 'shadow: declaration of "err"'
