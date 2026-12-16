@@ -39,7 +39,7 @@ func TestOnlyThePartsNamed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.String() != "poll, cards, expanders, phy-errors, devices, enclosure-sensors" {
+	if s.String() != "poll, cards, expanders, phy-errors, devices, device-power, enclosure-sensors" {
 		t.Errorf("asking about link changes and slots alone leaves out %q", s.String())
 	}
 	for _, part := range []skip.Part{skip.LinkChanges, skip.Phys, skip.CardSensors, skip.Slots, skip.Enclosures} {

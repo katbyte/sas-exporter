@@ -20,6 +20,15 @@ func TestTheCommandThatAsksForAPage(t *testing.T) {
 	}
 }
 
+// The six bytes that ask a disk how it is are the ones the standard gives: the command, and how much room there is for the answer.
+func TestTheCommandThatAsksADiskHowItIs(t *testing.T) {
+	t.Parallel()
+
+	if got, want := senseCommand(), [6]byte{0x03, 0x00, 0x00, 0x00, 0xfc, 0x00}; got != want {
+		t.Errorf("the command is % x, want % x", got, want)
+	}
+}
+
 // What comes back is as long as the room given, and the page says in its own header how much of that is the page.
 func TestAPageIsAsLongAsItSays(t *testing.T) {
 	t.Parallel()
@@ -62,6 +71,9 @@ func TestADeviceThatIsNotThere(t *testing.T) {
 
 	if _, err := dir.Diagnostic(t.Context(), "sg26", 0x01); !errors.Is(err, want) {
 		t.Errorf("an enclosure with no device = %v, want %v", err, want)
+	}
+	if _, err := dir.Sense(t.Context(), "sg7"); !errors.Is(err, want) {
+		t.Errorf("a disk with no device = %v, want %v", err, want)
 	}
 	if _, err := dir.CardPage(t.Context(), cardDriver, 0, mpt.IOUnit7); !errors.Is(err, want) && !errors.Is(err, errors.ErrUnsupported) {
 		t.Errorf("a card with no device = %v, want %v", err, want)

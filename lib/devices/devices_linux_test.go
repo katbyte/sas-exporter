@@ -41,6 +41,9 @@ func TestAskingAFileThatIsNoDevice(t *testing.T) {
 	if _, err := file(t, "sg26", 0o600).Diagnostic(t.Context(), "sg26", 0x01); !noDevice(err) || !strings.Contains(err.Error(), "sg26") {
 		t.Errorf("an enclosure's pages asked of a plain file = %v, want the kernel saying it is no such device, and the file named", err)
 	}
+	if _, err := file(t, "sg7", 0o600).Sense(t.Context(), "sg7"); !noDevice(err) || !strings.Contains(err.Error(), "sg7") {
+		t.Errorf("a disk asked how it is through a plain file = %v, want the kernel saying it is no such device, and the file named", err)
+	}
 	if got, err := file(t, cardDevice, 0o600).CardPage(t.Context(), cardDriver, 0, mpt.IOUnit7); got != nil || !noDevice(err) || !strings.Contains(err.Error(), cardDevice) {
 		t.Errorf("a card's page asked of a plain file = % x (%v), want the kernel saying it is no such device, and the file named", got, err)
 	}
@@ -56,6 +59,9 @@ func TestADeviceThereIsNoLeaveToOpen(t *testing.T) {
 
 	if _, err := file(t, "sg26", 0).Diagnostic(t.Context(), "sg26", 0x01); !errors.Is(err, fs.ErrPermission) {
 		t.Errorf("an enclosure's device that cannot be opened = %v, want leave refused", err)
+	}
+	if _, err := file(t, "sg7", 0).Sense(t.Context(), "sg7"); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("a disk's device that cannot be opened = %v, want leave refused", err)
 	}
 	if _, err := file(t, cardDevice, 0).CardPage(t.Context(), cardDriver, 0, mpt.IOUnit7); !errors.Is(err, fs.ErrPermission) {
 		t.Errorf("the cards' device that cannot be opened = %v, want leave refused", err)
@@ -78,6 +84,9 @@ func TestWhatIsNeverAsked(t *testing.T) {
 	stop()
 	if _, err := dir.CardPage(stopped, cardDriver, 0, mpt.IOUnit7); !errors.Is(err, context.Canceled) {
 		t.Errorf("a card asked once the round was stopped = %v, want it not asked", err)
+	}
+	if _, err := dir.Sense(stopped, cardDevice); !errors.Is(err, context.Canceled) {
+		t.Errorf("a disk asked once the round was stopped = %v, want it not asked", err)
 	}
 	if _, err := dir.Diagnostic(stopped, cardDevice, 0x01); !errors.Is(err, context.Canceled) {
 		t.Errorf("an enclosure asked once the round was stopped = %v, want it not asked", err)

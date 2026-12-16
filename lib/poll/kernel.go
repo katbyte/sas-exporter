@@ -17,8 +17,9 @@ type Kernel interface {
 	Links(ctx context.Context, hba string) (Links, error)
 	// Enclosures is the enclosures on one card and what each says of its slots.
 	Enclosures(ctx context.Context, hba string) ([]Enclosure, error)
-	// Sensors is what one card and its enclosures measure of themselves: temperatures, fans, power supplies, voltages. The kernel keeps none of it,
-	// so the card and the enclosures are asked themselves, which takes leave to open their devices.
+	// Sensors is what one card and its enclosures measure of themselves, temperatures, fans, power supplies, voltages, and the power state each disk
+	// says it is in. The kernel keeps none of it, so the card, the enclosures and the disks are asked themselves, which takes leave to open their
+	// devices.
 	Sensors(ctx context.Context, hba string) (Sensors, error)
 }
 
@@ -217,7 +218,7 @@ type Slot struct {
 	Powered *bool
 }
 
-// Sensors is what a card and its enclosures measure of themselves.
+// Sensors is what a card and its enclosures measure of themselves, and what its disks say of their own power.
 type Sensors struct {
 	// Temperatures is the card's own, one for each place on it one is taken. Empty for a card that has none, or that was not asked.
 	Temperatures []Temperature
@@ -234,6 +235,8 @@ type Sensors struct {
 	Changes         []LinkChanges
 	ExpanderChanges []ExpanderChanges
 	Enclosures      []EnclosureSensors
+	// Power is the power state each disk says it is in. Empty where the disks were not asked.
+	Power []DevicePower
 	// Unread is what would not answer this time, and nil when everything asked did. The rest is as it was read.
 	Unread error
 	// Unavailable says what could not be asked at all here and why, as a line for the log: no leave to open a device, say. Empty when everything
@@ -243,7 +246,18 @@ type Sensors struct {
 
 // Nothing says there is not one reading here: nothing could be asked, or there was nothing to ask.
 func (s *Sensors) Nothing() bool {
-	return len(s.Temperatures) == 0 && s.Speed == 0 && len(s.Connectors) == 0 && len(s.Changes) == 0 && len(s.Enclosures) == 0 && s.Unread == nil
+	return len(s.Temperatures) == 0 && s.Speed == 0 && len(s.Connectors) == 0 && len(s.Changes) == 0 && len(s.Enclosures) == 0 && len(s.Power) == 0 && s.Unread == nil
+}
+
+// DevicePower is the power state one disk says it is in, asked of the disk itself in a way that does not wake it.
+type DevicePower struct {
+	// Serial and Disk are the disk's, as Device has them.
+	Serial string
+	Disk   string
+	// State is the state in the page's words: active, idle, idle_b, idle_c, standby_y, standby, stopped. By is what put the disk there, timer for
+	// its own or command, and empty for a disk that does not say.
+	State string
+	By    string
 }
 
 // CardConnector is one of a card's own phys and the connector on the card it is wired to.

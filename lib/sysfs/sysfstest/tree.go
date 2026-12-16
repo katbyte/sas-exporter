@@ -281,6 +281,7 @@ func (n *Node) end(phy int, kind string) string {
 
 	address := n.tree.address()
 	n.tree.Write(filepath.Join(port, name, "sas_device", name), "sas_address", address)
+	n.tree.Write(filepath.Join(port, name, "sas_device", name), "target_port_protocols", "ssp")
 
 	dir := filepath.Join(port, name, fmt.Sprintf("target%d:0:%d", n.host, target), fmt.Sprintf("%d:0:%d:0", n.host, target))
 	for file, value := range map[string]string{"type": kind, "state": "running", "sas_address": address, "iorequest_cnt": "0x0", "iodone_cnt": "0x0", "ioerr_cnt": "0x0", "iotmo_cnt": "0x0"} {
@@ -314,6 +315,27 @@ func (n *Node) Disk(phy int, name, serial string) string {
 	}
 
 	return dir
+}
+
+// SATA makes a disk, by the directory Disk gave for it, a SATA one: it says so where a SAS disk says it speaks SAS.
+func (tr *Tree) SATA(disk string) {
+	tr.t.Helper()
+
+	end := filepath.Dir(filepath.Dir(disk))
+	tr.Write(filepath.Join(end, "sas_device", filepath.Base(end)), "target_port_protocols", "sata")
+	tr.Write(disk, "vendor", "ATA     ")
+}
+
+// Generic is the name of the device a disk or an enclosure is sent commands through, by the directory it was given: sg3.
+func (tr *Tree) Generic(dir string) string {
+	tr.t.Helper()
+
+	target, err := os.Readlink(filepath.Join(dir, "generic"))
+	if err != nil {
+		tr.t.Fatal(err)
+	}
+
+	return filepath.Base(target)
 }
 
 // Shelf is an enclosure in the tree: something slots are added to.

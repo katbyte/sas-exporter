@@ -104,6 +104,7 @@ var (
 	deviceErrors    = reading("device_command_errors_total", "Commands the device answered with anything but success since it appeared. A question it merely declines counts as well as a fault, so watch for one disk growing faster than its neighbours.", serialLabel, diskLabel)
 	deviceTimeouts  = reading("device_command_timeouts_total", "Commands the device never answered since it appeared.", serialLabel, diskLabel)
 	deviceQueue     = reading("device_queue_depth", "The most commands the kernel will have out with the device at once: sent less completed near this for long is a disk given more than it can take.", serialLabel, diskLabel)
+	devicePower     = reading("device_power_state", "Always 1, with the power state the disk says it is in, asked in a way that does not wake it: active, idle, idle_b, idle_c with its platters slowed, standby_y, standby with them stopped, stopped for one told to stop, starting, spinup_hold for one waiting to be let spin up, low_power for one that does not say which, or other. by is what put it there: timer for its own, or command.", serialLabel, diskLabel, "state", "by")
 	deviceTimeout   = reading("device_timeout_seconds", "How long the kernel waits for the device to answer a command before giving up on it and trying to get it back.", serialLabel, diskLabel)
 
 	enclosureInfo  = reading("enclosure_info", "Always 1, with the enclosure's maker, product and revision, the expander it speaks through, its own identifier, which stays the same when the kernel's name for the enclosure changes, and what its maker put in the part of its description left to it: a Supermicro backplane's firmware version.", enclosureLabel, "vendor", "product", "revision", "id", expanderLabel, "vendor_specific")
@@ -344,7 +345,7 @@ func (w writer) enclosures(card *poll.Card) {
 	}
 }
 
-// sensors is what the card and its enclosures measure of themselves, where there was leave to ask.
+// sensors is what the card and its enclosures measure of themselves and what its disks say of their power, where there was leave to ask.
 func (w writer) sensors(card *poll.Card) {
 	if !card.Sensors.Known() {
 		return
@@ -356,6 +357,12 @@ func (w writer) sensors(card *poll.Card) {
 	}
 	if !w.skip.Has(skip.EnclosureSensors) {
 		w.enclosureSensors(&sensors)
+	}
+
+	for _, p := range sensors.Power {
+		if !w.skip.Has(skip.DevicePower) && w.First("power", p.Serial, p.Disk) {
+			w.Gauge(devicePower, 1, p.Serial, p.Disk, p.State, p.By)
+		}
 	}
 }
 

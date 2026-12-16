@@ -28,6 +28,9 @@ func connect(from source) (poll.Kernel, error) {
 	if !from.skip.Has(skip.CardSensors) {
 		ask.CardPage = devices.Dir(from.dev).CardPage
 	}
+	if !from.skip.Has(skip.DevicePower) {
+		ask.Sense = devices.Dir(from.dev).Sense
+	}
 
 	return sysfs.New(from.sysfs, ask).Skipping(from.skip), nil
 }

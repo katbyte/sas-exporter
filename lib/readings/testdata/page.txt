@@ -58,6 +58,10 @@ sas_device_commands_total{card="9500-16i",disk="sdc",serial="Z0000031"} 9000
 # TYPE sas_device_info gauge
 sas_device_info{card="9500-16i",disk="sdb",enclosure="1:0:24:0",expander="expander-1:0",model="WUH722020BL5204",phy="0",revision="C54K",sas_address="5000cca000000040",scsi_address="1:0:0:0",serial="Z0000030",slot="0",vendor="WDC",wwn="5000cca000000041"} 1
 sas_device_info{card="9500-16i",disk="sdc",enclosure="1:0:24:0",expander="expander-1:0",model="ST4000NM0035",phy="1",revision="SN04",sas_address="5000c50000000050",scsi_address="1:0:1:0",serial="Z0000031",slot="1",vendor="ATA",wwn=""} 1
+# HELP sas_device_power_state Always 1, with the power state the disk says it is in, asked in a way that does not wake it: active, idle, idle_b, idle_c with its platters slowed, standby_y, standby with them stopped, stopped for one told to stop, starting, spinup_hold for one waiting to be let spin up, low_power for one that does not say which, or other. by is what put it there: timer for its own, or command.
+# TYPE sas_device_power_state gauge
+sas_device_power_state{by="",card="9500-16i",disk="sdb",serial="Z0000030",state="active"} 1
+sas_device_power_state{by="timer",card="9500-16i",disk="sdc",serial="Z0000031",state="idle_c"} 1
 # HELP sas_device_queue_depth The most commands the kernel will have out with the device at once: sent less completed near this for long is a disk given more than it can take.
 # TYPE sas_device_queue_depth gauge
 sas_device_queue_depth{card="9500-16i",disk="sdb",serial="Z0000030"} 64

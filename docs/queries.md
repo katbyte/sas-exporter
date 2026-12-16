@@ -63,6 +63,7 @@ sas_device_state{state!="running"} == 1                      # a disk the kernel
 increase(sas_device_command_timeouts_total[1h]) > 0          # a disk that did not answer
 sas_device_commands_total - sas_device_commands_completed_total >= sas_device_queue_depth  # a disk with as much as it will take
 sas_enclosure_slot_powered == 0                              # a slot the enclosure has turned off
+count by (state) (sas_device_power_state)                    # how many disks are in each power state
 ```
 
 A disk's serial number and slot beside the errors on its link:

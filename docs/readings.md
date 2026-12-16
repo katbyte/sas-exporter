@@ -118,6 +118,7 @@ The kernel lists what is below a phy and never what is above it, so `upstream` i
 |---|---|---|
 | `sas_device_info` | `serial`, `disk`, `wwn`, `vendor`, `model`, `revision`, `sas_address`, `scsi_address`, `expander`, `phy`, `enclosure`, `slot` | always 1; what the disk is, its slot and its lane |
 | `sas_device_state` | `serial`, `disk`, `state` | always 1; `running`, or `blocked`, `offline` and the like |
+| `sas_device_power_state` | `serial`, `disk`, `state`, `by` | always 1; the power state the disk says it is in. [Needs root](root.md) |
 | `sas_device_commands_total` | `serial`, `disk` | commands the kernel has sent the disk |
 | `sas_device_commands_completed_total` | `serial`, `disk` | commands the disk has answered, well or badly |
 | `sas_device_command_errors_total` | `serial`, `disk` | commands answered with anything but success |
@@ -128,6 +129,10 @@ The kernel lists what is below a phy and never what is above it, so `upstream` i
 - A disk goes by its `serial`. That is what joins it to other tools, such as [smartctl_exporter](https://github.com/prometheus-community/smartctl_exporter) for its SMART data.
 - Nothing of that kind is repeated here. `sas_device_info` ties a serial number to a slot and a lane.
 - `scsi_address` is the kernel's own name for the disk, `1:0:5:0`. The kernel's temperature reading of a disk goes by it, and by nothing else.
+- `sas_device_power_state` is asked of the disk itself, in a way that does not wake it. SAS disks only: a SATA disk is answered for by the card, which may not know.
+- Its `state` runs from awake to asleep: `active`, `idle`, `idle_b`, `idle_c` with the platters slowed, `standby_y`, then `standby` with them stopped.
+- `stopped` is a disk told to stop, `starting` one spinning up, `spinup_hold` one waiting to be let. `low_power` does not say which, and `other` is an answer about something else.
+- `by` is what put it there: `timer` for the disk's own, `command` for something that told it to, and empty when the disk does not say.
 - Command errors climb slowly on a healthy disk. A tool that reads SMART data asks questions a disk may decline, and each counts.
 - So watch for one disk climbing faster than its neighbours.
 - Timeouts have no such noise. Any at all is worth a look.
@@ -233,7 +238,8 @@ Everything is on the page unless `--skip` (`SAS_EXPORTER_SKIP`) names it: `--ski
 | `phys` | `sas_phy_*`, with `phy-errors` and `link-changes` | as for those two, and the connector pages |
 | `phy-errors` | `sas_phy_errors_total` | the error counts, each fetched from the card or an expander as it is read |
 | `link-changes` | `sas_phy_link_changes_total`, `sas_expander_changes_total` | about a hundred questions of each card a round |
-| `devices` | `sas_device_*` | each disk's files in `/sys` |
+| `devices` | `sas_device_*`, with `device-power` | each disk's files in `/sys`, and as for that one |
+| `device-power` | `sas_device_power_state` | one question of each SAS disk a round, through its `/dev/sgN` |
 | `enclosures` | `sas_enclosure_*`, with `slots` and `enclosure-sensors` | as for those two |
 | `slots` | the `sas_enclosure_slot*` readings | each slot, each of which has the kernel fetch the enclosure's whole status |
 | `card-sensors` | all that is asked of a card itself, `link-changes` with it | everything asked through `/dev/mpt3ctl` |

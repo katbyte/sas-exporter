@@ -340,7 +340,7 @@ func TestOnlyWhatIsNamed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.skip.String() != "poll, cards, expanders, phys, phy-errors, link-changes, devices, slots, card-sensors" {
+	if got.skip.String() != "poll, cards, expanders, phys, phy-errors, link-changes, devices, device-power, slots, card-sensors" {
 		t.Errorf("--metrics enclosures --skip slots leaves out %q, want everything but the enclosures and what they measure of themselves", got.skip)
 	}
 

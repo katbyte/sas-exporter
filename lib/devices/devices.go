@@ -1,6 +1,6 @@
-// Package devices asks the hardware itself for what the kernel does not keep in /sys: an enclosure for the pages that describe what is in it, and
-// a card for the page its own temperature is in. Both mean opening a device file, which takes leave an ordinary user does not have, and both
-// only ever read.
+// Package devices asks the hardware itself for what the kernel does not keep in /sys: an enclosure for the pages that describe what is in it, a
+// card for the page its own temperature is in, and a disk for how it is, which is where it says what power state it is in. Each means opening a
+// device file, which takes leave an ordinary user does not have, and each only ever reads.
 //
 // It is the one part of sas-exporter that can only be run for real on a machine with the hardware in it.
 package devices
@@ -41,6 +41,17 @@ func diagnosticPage(page byte, sent []byte) ([]byte, error) {
 	}
 
 	return sent, nil
+}
+
+// The SCSI command that asks a disk how it is, REQUEST SENSE, and the most it can be asked to send back.
+const (
+	requestSense    = 0x03
+	senseAllocation = 252
+)
+
+// senseCommand is the six bytes that ask a disk how it is, with the answer wanted in the older of its two layouts.
+func senseCommand() [6]byte {
+	return [6]byte{requestSense, 0, 0, 0, senseAllocation, 0}
 }
 
 // plain says a name is one file's and nothing more: the name of a device comes from the kernel, and is still never let lead out of the directory.

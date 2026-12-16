@@ -82,6 +82,7 @@ func internal() poll.Card {
 			Connectors:      []poll.CardConnector{{Phy: 0, Connector: "C0.0"}, {Phy: 1, Connector: "C0.0"}},
 			Changes:         []poll.LinkChanges{{Phy: 0, Count: 0}, {Phy: 1, Count: 2}, {Expander: backplane, Phy: 12, Count: 5}},
 			ExpanderChanges: []poll.ExpanderChanges{{Expander: backplane, Count: 41}},
+			Power:           []poll.DevicePower{{Serial: "Z0000030", Disk: "sdb", State: "active"}, {Serial: "Z0000031", Disk: "sdc", State: "idle_c", By: "timer"}},
 			Enclosures:      []poll.EnclosureSensors{{Name: shelf, Conditions: poll.Conditions{Critical: true}, Elements: elements(), Lanes: []poll.Lane{{Expander: backplane, Phy: 12, Connector: "ConnectorA"}, {Expander: backplane, Phy: 13, Connector: "ConnectorA"}, {Expander: backplane, Phy: 0, Connector: "Drive Connector 00"}}}},
 		}),
 
@@ -467,6 +468,25 @@ func TestWhatTheHardwareMeasures(t *testing.T) {
 	}
 }
 
+// The power state each disk says it is in is on the page under the disk's serial number and name, with what put it there when the disk says, and is
+// off it with the disks or that part alone left out.
+func TestThePowerStateOfADisk(t *testing.T) {
+	t.Parallel()
+
+	expect(t, write(t, internal()),
+		`sas_device_power_state{by="",card="9500-16i",disk="sdb",serial="Z0000030",state="active"} 1`,
+		`sas_device_power_state{by="timer",card="9500-16i",disk="sdc",serial="Z0000031",state="idle_c"} 1`,
+	)
+
+	for _, part := range []skip.Part{skip.DevicePower, skip.Devices} {
+		got := page(t, readings.New(fixed{Cards: []poll.Card{internal()}}).Skipping(skip.Set{part: true}))
+		if has(got, "sas_device_power_state") {
+			t.Errorf("the page has a disk's power state with %s left out:\n%s", part, got)
+		}
+		expect(t, got, `sas_card_temperature_celsius{card="9500-16i",sensor="chip"} 53`)
+	}
+}
+
 // Everything in an enclosure that is not a slot has what the enclosure says of it and whether it has failed, whatever kind of thing it is, so one
 // question finds anything wrong. A power supply also says which of the ways it can be in trouble it is in, and an enclosure sums itself up.
 func TestWhatAnEnclosureSaysOfWhatIsInIt(t *testing.T) {
@@ -515,7 +535,7 @@ func TestWithNoLeaveToAskTheHardware(t *testing.T) {
 	card.Sensors, card.SensorsRound = poll.Answer[poll.Sensors]{}, poll.RoundState{}
 
 	got := write(t, card)
-	for _, absent := range []string{"sas_card_temperature_celsius", "sas_enclosure_element", "sas_enclosure_condition", "sas_enclosure_fan", "sas_enclosure_temperature"} {
+	for _, absent := range []string{"sas_card_temperature_celsius", "sas_enclosure_element", "sas_enclosure_condition", "sas_enclosure_fan", "sas_enclosure_temperature", "sas_device_power_state"} {
 		if has(got, absent) {
 			t.Errorf("the page has a reading of %s with no leave to read it:\n%s", absent, got)
 		}

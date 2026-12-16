@@ -26,12 +26,14 @@ All of that is read from the kernel's /sys, which needs no root and opens no dev
 says where that is, for a container given the host's somewhere else.
 
 What the kernel does not keep is asked of the hardware itself every minute: each
-enclosure for its fans, power supplies, temperatures and voltages, and each card for its own
-temperature, its connectors and how often each link has changed. That means opening device
-files under --dev, which takes root. Without leave to, the rest is reported without them.
+enclosure for its fans, power supplies, temperatures and voltages, each card for its own
+temperature, its connectors and how often each link has changed, and each SAS disk for the
+power state it is in, which does not wake it. That means opening device files under --dev,
+which takes root. Without leave to, the rest is reported without them.
 
 Everything is reported unless --skip leaves it out: a list of poll, cards, expanders, phys,
-phy-errors, link-changes, devices, enclosures, slots, card-sensors and enclosure-sensors. A
+phy-errors, link-changes, devices, device-power, enclosures, slots, card-sensors and
+enclosure-sensors. A
 part left out is not asked for either: --skip phy-errors,slots spares the expanders and the
 enclosures those questions. --metrics names the only parts to ask about instead, and keeps
 what each is within: --metrics slots asks about the enclosures' slots and nothing else. Whether

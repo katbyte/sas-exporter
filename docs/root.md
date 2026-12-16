@@ -2,12 +2,13 @@
 
 Most readings come from the kernel's `/sys`. That needs no root, no privileged container and no maker's tool, and opens no device.
 
-Two things are not kept there. They are asked of the hardware itself, through device files only root can open:
+Three things are not kept there. They are asked of the hardware itself, through device files only root can open:
 
 | What | Asked through |
 |---|---|
 | an enclosure's fans, power supplies, temperatures and voltages, and which connector each lane is wired to | the enclosure's own `/dev/sgN` |
 | a card's own temperature, speed and power mode, the connectors its phys are wired to, and how often each link has changed | `/dev/mpt3ctl`, the `mpt3sas` driver's way in to its cards |
+| the power state each SAS disk is in | the disk's own `/dev/sgN` |
 
 ## Without root
 
@@ -16,12 +17,14 @@ Two things are not kept there. They are asked of the hardware itself, through de
 - The log says why, once for each card.
 - Nothing is counted as failed.
 
-`--skip card-sensors` leaves the cards alone, `--skip enclosure-sensors` the enclosures, and the two together ask the hardware nothing. See [leaving parts out](readings.md#leaving-parts-out).
+`--skip card-sensors` leaves the cards alone, `--skip enclosure-sensors` the enclosures and `--skip device-power` the disks, and the three together ask the hardware nothing. See [leaving parts out](readings.md#leaving-parts-out).
 
 ## What is asked
 
-- Both only read.
-- An enclosure's device is opened for reading. The kernel then lets nothing through it but commands that read.
+- All three only read.
+- An enclosure's or a disk's device is opened for reading. The kernel then lets nothing through it but commands that read.
+- A disk is asked how it is, which its electronics answer: a disk that is asleep stays asleep.
+- A disk that takes seconds to fail to answer is not asked again until the program is restarted. The log says so.
 - The question put to a card is the one its maker's own tools ask.
 - Only cards on the `mpt3sas` driver are asked.
 - An enclosure that will not give its limits, or which connector each lane is wired to, is not asked for that again.
@@ -38,11 +41,11 @@ Two things are not kept there. They are asked of the hardware itself, through de
 ## Try it by hand first
 
 ```bash
-sudo sas-exporter print --skip card-sensors    # the enclosures only
+sudo sas-exporter print --skip card-sensors    # the enclosures and the disks only
 sudo sas-exporter print                        # the cards as well
 ```
 
-The page then has the fans and temperatures on it. Anything that could not be asked is said in the log beside it.
+The page then has the fans, the temperatures and each disk's power state on it. Anything that could not be asked is said in the log beside it.
 
 ## In a container
 
@@ -64,7 +67,7 @@ Or give it leave to read the two kinds of device it asks, and no others:
 ```yaml
     user: root
     device_cgroup_rules:
-      - 'c 21:* r'    # /dev/sg*, which enclosures are asked through
+      - 'c 21:* r'    # /dev/sg*, which enclosures and disks are asked through
       - 'c 10:222 r'  # /dev/mpt3ctl, which cards are asked through
     volumes:
       - /dev:/host/dev:ro

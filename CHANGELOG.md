@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Each SAS disk's power state**, awake, idle, standby or stopped, as `sas_device_power_state`, read without waking it. *Root*.
 - **Each disk's name in the kernel**, as `scsi_address` on `sas_device_info`, ties the kernel's temperature reading to a slot.
 - **The licence is now AGPL-3.0.** Anyone who runs a changed copy for others over a network must share their changes.
 - **Built with Go 1.27.5, which closes a hole that let a forged certificate pass as real.**

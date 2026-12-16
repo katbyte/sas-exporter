@@ -28,6 +28,8 @@ const (
 	LinkChanges Part = "link-changes"
 	// Devices is each disk.
 	Devices Part = "devices"
+	// DevicePower is each disk's power state, which takes root and one question of each disk a round, answered without waking it.
+	DevicePower Part = "device-power"
 	// Enclosures is everything about each enclosure: what it is, its slots, and what it measures of itself.
 	Enclosures Part = "enclosures"
 	// Slots is each enclosure's slots, each of which has the kernel fetch the enclosure's whole status page as it is read.
@@ -39,11 +41,12 @@ const (
 )
 
 // Parts is every part, in the order they are listed.
-var Parts = []Part{Poll, Cards, Expanders, Phys, PhyErrors, LinkChanges, Devices, Enclosures, Slots, CardSensors, EnclosureSensors}
+var Parts = []Part{Poll, Cards, Expanders, Phys, PhyErrors, LinkChanges, Devices, DevicePower, Enclosures, Slots, CardSensors, EnclosureSensors}
 
 // within is the parts each part includes, which leaving it out leaves out too.
 var within = map[Part][]Part{
 	Phys:        {PhyErrors, LinkChanges},
+	Devices:     {DevicePower},
 	Enclosures:  {Slots, EnclosureSensors},
 	CardSensors: {LinkChanges},
 }

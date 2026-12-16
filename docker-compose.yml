@@ -23,7 +23,7 @@ services:
     # ls -l /dev/sg0 /dev/mpt3ctl shows the numbers a rule is written with
     # user: root
     # device_cgroup_rules:
-    #   - "c 21:* r"   # /dev/sg*, which enclosures are asked through
+    #   - "c 21:* r"   # /dev/sg*, which enclosures and disks are asked through
     #   - "c 10:222 r" # /dev/mpt3ctl, which cards are asked through
     # volumes:
     #   - /dev:/host/dev:ro
