@@ -156,6 +156,8 @@ type PhyErrors struct {
 type Device struct {
 	// SASAddress tells one device on a card from another, and is the one thing every device has.
 	SASAddress string
+	// Address is the kernel's own name for the device, 1:0:5:0, which is what the kernel's other readings of it go by, a disk's temperature among them.
+	Address string
 	// Serial is the device's own serial number and Disk the kernel's name for it today, sda. Either may be empty.
 	Serial string
 	Disk   string

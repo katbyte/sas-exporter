@@ -97,7 +97,7 @@ var (
 	phyChanges   = reading("phy_link_changes_total", "How many times the phy's link has changed, dropped, come back or come back at another speed, as the card counts. The card keeps eight bits of it, so it goes round to 0 after 255, which a rate reads as a restart.", expanderLabel, phyLabel)
 	phyErrors    = reading("phy_errors_total", "Errors the phy has counted on its link since it was last reset, by kind: invalid_dword, running_disparity, loss_of_dword_sync and phy_reset_problem. One that keeps growing is a cable, a connector or a slot going bad.", expanderLabel, phyLabel, "error")
 
-	deviceInfo      = reading("device_info", "Always 1, with what the device is and where: its world wide name, maker, model and firmware, its SAS address, the phy its link is on, and the enclosure and slot it sits in.", serialLabel, diskLabel, "wwn", "vendor", "model", "revision", "sas_address", expanderLabel, phyLabel, enclosureLabel, slotLabel)
+	deviceInfo      = reading("device_info", "Always 1, with what the device is and where: its world wide name, maker, model and firmware, its SAS address, the kernel's own name for it, the phy its link is on, and the enclosure and slot it sits in.", serialLabel, diskLabel, "wwn", "vendor", "model", "revision", "sas_address", "scsi_address", expanderLabel, phyLabel, enclosureLabel, slotLabel)
 	deviceState     = reading("device_state", "Always 1, with what the kernel says the device is doing: running, or blocked, offline, transport_offline and the like for one it has stopped sending to.", serialLabel, diskLabel, "state")
 	deviceSent      = reading("device_commands_total", "Commands the kernel has sent the device since it appeared.", serialLabel, diskLabel)
 	deviceCompleted = reading("device_commands_completed_total", "Commands the device has answered since it appeared, well or badly: fewer than were sent, for long, is a command stuck with the device.", serialLabel, diskLabel)
@@ -288,7 +288,7 @@ func (w writer) device(device *poll.Device) {
 		phy = strconv.Itoa(device.Phy)
 	}
 
-	w.Gauge(deviceInfo, 1, device.Serial, device.Disk, device.WWN, device.Vendor, device.Model, device.Revision, device.SASAddress, device.Expander, phy, device.Enclosure, device.Slot)
+	w.Gauge(deviceInfo, 1, device.Serial, device.Disk, device.WWN, device.Vendor, device.Model, device.Revision, device.SASAddress, device.Address, device.Expander, phy, device.Enclosure, device.Slot)
 	if device.State != "" {
 		w.Gauge(deviceState, 1, device.Serial, device.Disk, device.State)
 	}

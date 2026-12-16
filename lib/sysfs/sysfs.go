@@ -637,6 +637,7 @@ func (k *Kernel) device(e end, expander string, phy int) (poll.Device, bool, err
 	line := attrs{k: k, dir: filepath.Join(e.dir, sasDeviceDir, e.name)}
 	device := poll.Device{
 		SASAddress: address(line.text("sas_address")),
+		Address:    filepath.Base(dir),
 		WWN:        wwn(a.optional("wwid")),
 		Vendor:     a.optional("vendor"),
 		Model:      a.optional("model"),

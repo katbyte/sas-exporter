@@ -54,10 +54,10 @@ sas_device_commands_completed_total{card="9500-16i",disk="sdc",serial="Z0000031"
 # TYPE sas_device_commands_total counter
 sas_device_commands_total{card="9500-16i",disk="sdb",serial="Z0000030"} 2.0141104e+07
 sas_device_commands_total{card="9500-16i",disk="sdc",serial="Z0000031"} 9000
-# HELP sas_device_info Always 1, with what the device is and where: its world wide name, maker, model and firmware, its SAS address, the phy its link is on, and the enclosure and slot it sits in.
+# HELP sas_device_info Always 1, with what the device is and where: its world wide name, maker, model and firmware, its SAS address, the kernel's own name for it, the phy its link is on, and the enclosure and slot it sits in.
 # TYPE sas_device_info gauge
-sas_device_info{card="9500-16i",disk="sdb",enclosure="1:0:24:0",expander="expander-1:0",model="WUH722020BL5204",phy="0",revision="C54K",sas_address="5000cca000000040",serial="Z0000030",slot="0",vendor="WDC",wwn="5000cca000000041"} 1
-sas_device_info{card="9500-16i",disk="sdc",enclosure="1:0:24:0",expander="expander-1:0",model="ST4000NM0035",phy="1",revision="SN04",sas_address="5000c50000000050",serial="Z0000031",slot="1",vendor="ATA",wwn=""} 1
+sas_device_info{card="9500-16i",disk="sdb",enclosure="1:0:24:0",expander="expander-1:0",model="WUH722020BL5204",phy="0",revision="C54K",sas_address="5000cca000000040",scsi_address="1:0:0:0",serial="Z0000030",slot="0",vendor="WDC",wwn="5000cca000000041"} 1
+sas_device_info{card="9500-16i",disk="sdc",enclosure="1:0:24:0",expander="expander-1:0",model="ST4000NM0035",phy="1",revision="SN04",sas_address="5000c50000000050",scsi_address="1:0:1:0",serial="Z0000031",slot="1",vendor="ATA",wwn=""} 1
 # HELP sas_device_queue_depth The most commands the kernel will have out with the device at once: sent less completed near this for long is a disk given more than it can take.
 # TYPE sas_device_queue_depth gauge
 sas_device_queue_depth{card="9500-16i",disk="sdb",serial="Z0000030"} 64

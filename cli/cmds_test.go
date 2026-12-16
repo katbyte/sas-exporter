@@ -255,7 +255,7 @@ func TestPrintReadsARealMachine(t *testing.T) {
 		`sas_phy_info{attached="upstream",card="9500-16i",expander="expander-1:0",phy="12"} 1`,
 		`sas_phy_errors_total{card="9500-16i",error="invalid_dword",expander="expander-1:0",phy="13"} 12`,
 		`sas_phy_errors_total{card="9500-16e",error="running_disparity",expander="expander-8:0",phy="21"} 3`,
-		`sas_device_info{card="9500-16i",disk="sdb",enclosure="1:0:24:0",expander="expander-1:0",model="WUH722020BL5204",phy="0",revision="C54K",sas_address="5000cca000000040",serial="Z0000030",slot="0",vendor="WDC",wwn="5000cca000000041"} 1`,
+		`sas_device_info{card="9500-16i",disk="sdb",enclosure="1:0:24:0",expander="expander-1:0",model="WUH722020BL5204",phy="0",revision="C54K",sas_address="5000cca000000040",scsi_address="1:0:0:0",serial="Z0000030",slot="0",vendor="WDC",wwn="5000cca000000041"} 1`,
 		`sas_enclosure_slot_status{card="9500-16i",enclosure="1:0:35:0",slot="11",status="not_installed"} 1`,
 		`sas_poll_failures_total{card="9500-16e",poll="links"} 0`,
 		`sas_phy_link_rate_gigabits_per_second{card="9500-16i",expander="expander-1:0",phy="12"} 12`,

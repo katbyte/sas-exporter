@@ -116,7 +116,7 @@ The kernel lists what is below a phy and never what is above it, so `upstream` i
 
 | Reading | Labels | What it says |
 |---|---|---|
-| `sas_device_info` | `serial`, `disk`, `wwn`, `vendor`, `model`, `revision`, `sas_address`, `expander`, `phy`, `enclosure`, `slot` | always 1; what the disk is, its slot and its lane |
+| `sas_device_info` | `serial`, `disk`, `wwn`, `vendor`, `model`, `revision`, `sas_address`, `scsi_address`, `expander`, `phy`, `enclosure`, `slot` | always 1; what the disk is, its slot and its lane |
 | `sas_device_state` | `serial`, `disk`, `state` | always 1; `running`, or `blocked`, `offline` and the like |
 | `sas_device_commands_total` | `serial`, `disk` | commands the kernel has sent the disk |
 | `sas_device_commands_completed_total` | `serial`, `disk` | commands the disk has answered, well or badly |
@@ -127,6 +127,7 @@ The kernel lists what is below a phy and never what is above it, so `upstream` i
 
 - A disk goes by its `serial`. That is what joins it to other tools, such as [smartctl_exporter](https://github.com/prometheus-community/smartctl_exporter) for its SMART data.
 - Nothing of that kind is repeated here. `sas_device_info` ties a serial number to a slot and a lane.
+- `scsi_address` is the kernel's own name for the disk, `1:0:5:0`. The kernel's temperature reading of a disk goes by it, and by nothing else.
 - Command errors climb slowly on a healthy disk. A tool that reads SMART data asks questions a disk may decline, and each counts.
 - So watch for one disk climbing faster than its neighbours.
 - Timeouts have no such noise. Any at all is worth a look.

@@ -71,6 +71,12 @@ A disk's serial number and slot beside the errors on its link:
 increase(sas_phy_errors_total[1d]) * on (card, expander, phy) group_left (serial, disk, enclosure, slot) sas_device_info
 ```
 
+A disk's serial number and slot beside the temperature the kernel reads from it, which [node_exporter](https://github.com/prometheus/node_exporter) names only by the kernel's name for the disk. It reads a sleeping disk without waking it:
+
+```promql
+label_replace(node_hwmon_temp_celsius{chip=~"target.+"}, "scsi_address", "$1", "chip", "target.+_(.+)") * on (scsi_address) group_left (serial, disk, enclosure, slot) sas_device_info
+```
+
 ## Enclosures
 
 ```promql

@@ -346,7 +346,7 @@ func TestADisk(t *testing.T) {
 	}
 	d.Sent, d.Completed, d.Errors, d.Timeouts = nil, nil, nil, nil
 
-	want := poll.Device{SASAddress: "5000000000000003", Serial: "Z0000030", Disk: "sdab", WWN: "5000000000000004", Vendor: "WDC", Model: "WUH722020BL5204", Revision: "C54K", Expander: backplane.Name, Phy: 5, Enclosure: shelf.Name, Slot: "17", State: "running"}
+	want := poll.Device{SASAddress: "5000000000000003", Address: "1:0:0:0", Serial: "Z0000030", Disk: "sdab", WWN: "5000000000000004", Vendor: "WDC", Model: "WUH722020BL5204", Revision: "C54K", Expander: backplane.Name, Phy: 5, Enclosure: shelf.Name, Slot: "17", State: "running"}
 	if d != want {
 		t.Errorf("the disk = %+v\nwant       %+v", d, want)
 	}
@@ -375,7 +375,7 @@ func TestADiskTheKernelSaysLittleOf(t *testing.T) {
 		t.Fatalf("devices = %+v, want both", got.Devices)
 	}
 
-	if d, want := pointer.From(device(t, &got, "")), (poll.Device{SASAddress: "5000000000000002", Phy: 0, State: "transport_offline"}); d != want {
+	if d, want := pointer.From(device(t, &got, "")), (poll.Device{SASAddress: "5000000000000002", Address: "1:0:0:0", Phy: 0, State: "transport_offline"}); d != want {
 		t.Errorf("the bare disk = %+v, want %+v", d, want)
 	}
 	if d := device(t, &got, "ODD00001"); d.WWN != "" || d.Enclosure != "" || d.Slot != "" {
