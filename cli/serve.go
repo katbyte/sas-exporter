@@ -40,7 +40,8 @@ what each is within: --metrics slots asks about the enclosures' slots and nothin
 each card is up is always reported.
 
 Some parts are off unless --extra names them, or all: card-pcie-errors,
-card-temperature-limits, expander-phy-events, expander-self-config, expander-broadcasts,
+card-temperature-limits, card-refused-devices, expander-phy-events, expander-self-config,
+expander-broadcasts,
 device-details, device-progress, device-power-settings, device-power-counts, device-cycles,
 device-errors, device-wear, device-links, enclosure-commands, slot-marks and enclosure-pages.
 Most ask the hardware more, and the disks' may wake one that has spun down.

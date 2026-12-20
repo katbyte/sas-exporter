@@ -20,6 +20,19 @@ var linkWords = map[string]poll.LinkState{
 }
 
 // link is what the kernel's word for a phy's speed says of its link: up at so many gigabits a second, or one of the states it has no speed in. A
+// protocol is how a device is spoken to, from the kernel's list of the protocols its end of the link takes: sas for one that takes SCSI
+// commands, sata for a SATA disk the card speaks for, and the kernel's own word for anything else.
+func protocol(said string) string {
+	switch {
+	case strings.Contains(said, "ssp"):
+		return "sas"
+	case strings.Contains(said, "stp"), strings.Contains(said, "sata"):
+		return "sata"
+	}
+
+	return word(said)
+}
+
 // word never seen before is other, at no speed, so a kernel that learns a new one shows up on the page rather than as a link that is down.
 func link(word string) (state poll.LinkState, rate float64) {
 	if state, known := linkWords[word]; known {

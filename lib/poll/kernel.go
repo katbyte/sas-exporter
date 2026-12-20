@@ -180,6 +180,8 @@ type Device struct {
 	// Expander and Phy say where the device's link is: that phy of that expander, or of the card itself when Expander is empty.
 	Expander string
 	Phy      int
+	// Protocol is how the device is spoken to: sas, sata, or the kernel's word for anything else. Empty where the kernel does not say.
+	Protocol string
 	// Enclosure and Slot say where the device sits, as the enclosure tells it. Both are empty for a device in no enclosure's slot.
 	Enclosure string
 	Slot      string
@@ -271,6 +273,10 @@ type Sensors struct {
 	// card that has none, or that was not asked.
 	CardReadings []SensorReading
 	CardLimits   []TemperatureLimit
+	// CardDevices is how many disks and enclosure processors the card has found, and Refused those of them it keeps from the kernel. CardDevices
+	// is nil where they were not asked for.
+	CardDevices *int
+	Refused     []RefusedDevice
 	// PhyEvents is everything each expander counts on each of its phys, SelfConfig the faults each has recorded in finding what is wired to it,
 	// and Broadcasts the notices of change each has sent. Each is empty where they were not asked for.
 	PhyEvents  []PhyEvent
@@ -287,7 +293,7 @@ type Sensors struct {
 
 // Nothing says there is not one reading here: nothing could be asked, or there was nothing to ask.
 func (s *Sensors) Nothing() bool {
-	return len(s.Temperatures) == 0 && s.Speed == 0 && len(s.Connectors) == 0 && len(s.Changes) == 0 && len(s.Enclosures) == 0 && len(s.Power) == 0 && len(s.CardReadings) == 0 && len(s.CardLimits) == 0 && len(s.PhyEvents) == 0 && len(s.SelfConfig) == 0 && len(s.Broadcasts) == 0 && len(s.Disks) == 0 && s.Unread == nil
+	return len(s.Temperatures) == 0 && s.Speed == 0 && len(s.Connectors) == 0 && len(s.Changes) == 0 && len(s.Enclosures) == 0 && len(s.Power) == 0 && len(s.CardReadings) == 0 && len(s.CardLimits) == 0 && s.CardDevices == nil && len(s.PhyEvents) == 0 && len(s.SelfConfig) == 0 && len(s.Broadcasts) == 0 && len(s.Disks) == 0 && s.Unread == nil
 }
 
 // DevicePower is the power state one disk says it is in, asked of the disk itself in a way that does not wake it.
@@ -305,6 +311,15 @@ type DevicePower struct {
 type SensorReading struct {
 	Sensor  int
 	Celsius float64
+}
+
+// RefusedDevice is a device a card has found and keeps from the kernel: its SAS address, the phy its link is on, of that expander or of the card
+// when Expander is empty, and why, in a word.
+type RefusedDevice struct {
+	SASAddress string
+	Expander   string
+	Phy        int
+	Reason     string
 }
 
 // TemperatureLimit is one temperature a card warns at for one of its sensors, by the sensor's number and the limit's.

@@ -663,6 +663,7 @@ func (k *Kernel) device(e end, expander string, phy int) (poll.Device, bool, err
 	line := attrs{k: k, dir: filepath.Join(e.dir, sasDeviceDir, e.name)}
 	device := poll.Device{
 		SASAddress: address(line.text("sas_address")),
+		Protocol:   protocol(line.optional("target_port_protocols")),
 		Address:    filepath.Base(dir),
 		WWN:        wwn(a.optional("wwid")),
 		Vendor:     a.optional("vendor"),
@@ -949,6 +950,10 @@ func (k *Kernel) Sensors(ctx context.Context, hba string) (poll.Sensors, error) 
 		if err == nil && !k.skip.Has(skip.CardTemperatureLimits) {
 			s.CardReadings, s.CardLimits, err = c.sensors(ctx)
 			note("the card's other temperatures and their limits", err)
+		}
+		if err == nil && !k.skip.Has(skip.CardRefusedDevices) {
+			s.CardDevices, s.Refused, err = c.refused(ctx, expanders)
+			note("the devices the card has found", err)
 		}
 	}
 

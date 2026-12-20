@@ -261,3 +261,50 @@ func TestACardsSensorsAndLimits(t *testing.T) {
 		t.Error("a page cut off was read")
 	}
 }
+
+// devicePage is a card's page about a device: its address, handles, the phy above it, why it is refused, its flags and what it is.
+func devicePage(address uint64, handle, parent uint16, phy, access byte, flags uint16, info uint32) []byte {
+	page := make([]byte, 0x30)
+	binary.LittleEndian.PutUint64(page[0x0c:], address)
+	binary.LittleEndian.PutUint16(page[0x14:], parent)
+	page[0x16], page[0x17] = phy, access
+	binary.LittleEndian.PutUint16(page[0x18:], handle)
+	binary.LittleEndian.PutUint32(page[0x1c:], info)
+	binary.LittleEndian.PutUint16(page[0x20:], flags)
+
+	return page
+}
+
+// A device the card has found is read with where it is and whether the card lets the kernel have it, and why not when it does not.
+func TestWhatACardSaysOfADevice(t *testing.T) {
+	t.Parallel()
+
+	d, ok := mpt.DeviceOf(devicePage(0x5000cca000000001, 0x0a, 0x09, 4, 0, 0x0001, 0x0401))
+	if want := (mpt.Device{Handle: 0x0a, Parent: 0x09, Address: "5000cca000000001", Phy: 4}); !ok || d.Handle != want.Handle || d.Parent != want.Parent || d.Address != want.Address || d.Phy != want.Phy {
+		t.Fatalf("the device = %+v (%t), want %+v", d, ok, want)
+	}
+	if !d.End() || d.Refused() != "" {
+		t.Errorf("a disk the card lets the kernel have reads as an end device %t, refused %q", d.End(), d.Refused())
+	}
+
+	for _, c := range []struct {
+		access byte
+		flags  uint16
+		want   string
+	}{{0x01, 0x0001, "sata_init_failed"}, {0x07, 0x0001, "blocked"}, {0x13, 0x0001, "sata_start_identification"}, {0x1f, 0x0001, "status_1f"}, {0, 0x8001, "unauthorized"}, {0, 0x0101, "unsupported"}} {
+		d, _ := mpt.DeviceOf(devicePage(1, 2, 3, 0, c.access, c.flags, 0x0401))
+		if got := d.Refused(); got != c.want {
+			t.Errorf("status %#02x, flags %#04x = %q, want %q", c.access, c.flags, got, c.want)
+		}
+	}
+
+	if expander, _ := mpt.DeviceOf(devicePage(1, 2, 3, 0, 0, 0x0001, 0x0002)); expander.End() {
+		t.Error("an expander reads as an end device")
+	}
+	if gone, _ := mpt.DeviceOf(devicePage(1, 2, 3, 0, 0, 0, 0x0401)); gone.End() {
+		t.Error("a device no longer there reads as one that is")
+	}
+	if _, ok := mpt.DeviceOf(make([]byte, 0x20)); ok {
+		t.Error("a page cut short was read")
+	}
+}

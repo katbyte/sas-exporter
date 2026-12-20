@@ -116,7 +116,7 @@ The kernel lists what is below a phy and never what is above it, so `upstream` i
 
 | Reading | Labels | What it says |
 |---|---|---|
-| `sas_device_info` | `serial`, `disk`, `wwn`, `vendor`, `model`, `revision`, `sas_address`, `scsi_address`, `expander`, `phy`, `enclosure`, `slot` | always 1; what the disk is, its slot and its lane |
+| `sas_device_info` | `serial`, `disk`, `wwn`, `vendor`, `model`, `revision`, `sas_address`, `scsi_address`, `expander`, `phy`, `enclosure`, `slot`, `protocol` | always 1; what the disk is, its slot and its lane, and whether it is `sas` or `sata` |
 | `sas_device_state` | `serial`, `disk`, `state` | always 1; `running`, or `blocked`, `offline` and the like |
 | `sas_device_power_state` | `serial`, `disk`, `state`, `by` | always 1; the power state the disk says it is in. [Needs root](root.md) |
 | `sas_device_commands_total` | `serial`, `disk` | commands the kernel has sent the disk |
@@ -256,6 +256,7 @@ Some parts are off unless `--extra` (`SAS_EXPORTER_EXTRA`) turns them on: `--ext
 | `--extra` | What it adds | What it asks |
 |---|---|---|
 | `card-pcie-errors` | errors on each card's own link to the machine | nothing: it is in `/sys` |
+| `card-refused-devices` | how many disks the card has found, and any it keeps from the kernel and why | one of the card's pages for each device a round. *Root* |
 | `card-temperature-limits` | the card's other temperature sensors, and the temperatures it warns at | one more of the card's pages a round, and the limits once. *Root* |
 | `device-details` | each disk's size, speed, block sizes and caches | nothing: it is in `/sys` |
 | `device-progress` | how far a disk is through a self-test, a format or an erase | nothing more: it comes with the power state. *Root* |
@@ -274,6 +275,7 @@ Some parts are off unless `--extra` (`SAS_EXPORTER_EXTRA`) turns them on: `--ext
 
 - The questions of a disk are answered by the disk, and may wake one that has spun down.
 - smartctl_exporter has much the same of each disk. These are for a machine without it.
+- A device the card keeps from the kernel is never in `/sys`, so only the card can say it is there. Alert on `sas_card_refused_devices > 0`.
 - An expander counts events on its phys only once told what to count, which this does not do. The LSI chips on Supermicro backplanes come with nothing set up, so on them `expander-phy-events` stays empty.
 - A disk or an expander that says it has no such page, or has nothing set up, is not asked for it again.
 - One that takes seconds to fail is not asked again until the program is restarted. See [what needs root](root.md).
@@ -283,6 +285,9 @@ Some parts are off unless `--extra` (`SAS_EXPORTER_EXTRA`) turns them on: `--ext
 | Reading | Labels | What it says |
 |---|---|---|
 | `sas_card_pcie_errors_total` | `severity`, `error` | errors since the machine started: `correctable`, `nonfatal` or `fatal`, by the kernel's name for each |
+| `sas_card_devices` | | disks and enclosure processors the card has found, kept from the kernel or not |
+| `sas_card_refused_devices` | | how many it keeps from the kernel: 0 unless something is wrong |
+| `sas_card_refused_device_info` | `sas_address`, `expander`, `phy`, `reason` | always 1 for each: `sata_init_failed` or `sata_start_*` for a SATA disk that failed to start, `route_not_addressable`, `blocked`, `unauthorized`, `unsupported` |
 | `sas_card_sensor_temperature_celsius` | `sensor` | each of the card's other temperature sensors, by number |
 | `sas_card_sensor_temperature_limit_celsius` | `sensor`, `limit` | a temperature the card warns at |
 | `sas_device_size_bytes` | `serial`, `disk` | how much the disk holds |

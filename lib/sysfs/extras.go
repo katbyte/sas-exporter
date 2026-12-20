@@ -121,6 +121,58 @@ func (c card) sensors(ctx context.Context) ([]poll.SensorReading, []poll.Tempera
 	return readings, limits, nil
 }
 
+// mostDevices is how many devices a card is asked about before it is taken to be listing the same ones round again.
+const mostDevices = 4096
+
+// refused is how many disks and enclosure processors a card has found, and those it keeps from the kernel and why: a disk that failed to start, a
+// route that cannot be reached, a device it has blocked. A device it keeps is never in /sys, so only the card can say. The card is asked about each
+// device it has found in turn, and about its expanders first, to name the expander each device hangs off.
+func (c card) refused(ctx context.Context, expanders map[string]string) (*int, []poll.RefusedDevice, error) {
+	parents := map[uint16]string{}
+	handle := uint16(0xffff)
+	for range mostExpanders {
+		page, err := c.ask(ctx, mpt.NextExpanderPage(handle))
+		if err != nil {
+			return nil, nil, err
+		}
+
+		e, ok := mpt.ExpanderOf(page)
+		if !ok || e.Handle == handle {
+			break
+		}
+		handle = e.Handle
+		parents[e.Handle] = expanders[e.Address]
+	}
+
+	found := 0
+	var refused []poll.RefusedDevice
+	handle = 0xffff
+	for range mostDevices {
+		page, err := c.ask(ctx, mpt.NextDevicePage(handle))
+		if err != nil {
+			return nil, nil, err
+		}
+
+		// a card with no device after the last has no such page
+		d, ok := mpt.DeviceOf(page)
+		if !ok || d.Handle == handle {
+			break
+		}
+		handle = d.Handle
+
+		if !d.End() {
+			continue
+		}
+		found++
+
+		if reason := d.Refused(); reason != "" {
+			refused = append(refused, poll.RefusedDevice{SASAddress: d.Address, Expander: parents[d.Parent], Phy: d.Phy, Reason: reason})
+		}
+	}
+
+	return &found, refused, nil
+}
+
 // slotMarks is what an enclosure says of each of its slots beyond its status and its lights, each slot numbered as the kernel numbers it: the
 // kernel names a slot for what the enclosure calls it, or for its place among the slots when it calls it nothing, and keeps its number beside it.
 func (k *Kernel) slotMarks(dir string, enclosure *ses.Enclosure) []poll.SlotMarks {

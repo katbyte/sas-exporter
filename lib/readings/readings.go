@@ -100,7 +100,7 @@ var (
 	phyChanges   = reading("phy_link_changes_total", "How many times the phy's link has changed, dropped, come back or come back at another speed, as the card counts. The card keeps eight bits of it, so it goes round to 0 after 255, which a rate reads as a restart.", expanderLabel, phyLabel)
 	phyErrors    = reading("phy_errors_total", "Errors the phy has counted on its link since it was last reset, by kind: invalid_dword, running_disparity, loss_of_dword_sync and phy_reset_problem. One that keeps growing is a cable, a connector or a slot going bad.", expanderLabel, phyLabel, "error")
 
-	deviceInfo      = reading("device_info", "Always 1, with what the device is and where: its world wide name, maker, model and firmware, its SAS address, the kernel's own name for it, the phy its link is on, and the enclosure and slot it sits in.", serialLabel, diskLabel, "wwn", "vendor", "model", "revision", "sas_address", "scsi_address", expanderLabel, phyLabel, enclosureLabel, slotLabel)
+	deviceInfo      = reading("device_info", "Always 1, with what the device is and where: its world wide name, maker, model and firmware, its SAS address, the kernel's own name for it, the phy its link is on, the enclosure and slot it sits in, and whether it is a sas or a sata disk.", serialLabel, diskLabel, "wwn", "vendor", "model", "revision", "sas_address", "scsi_address", expanderLabel, phyLabel, enclosureLabel, slotLabel, "protocol")
 	deviceState     = reading("device_state", "Always 1, with what the kernel says the device is doing: running, or blocked, offline, transport_offline and the like for one it has stopped sending to.", serialLabel, diskLabel, "state")
 	deviceSent      = reading("device_commands_total", "Commands the kernel has sent the device since it appeared.", serialLabel, diskLabel)
 	deviceCompleted = reading("device_commands_completed_total", "Commands the device has answered since it appeared, well or badly: fewer than were sent, for long, is a command stuck with the device.", serialLabel, diskLabel)
@@ -137,6 +137,9 @@ var (
 	cardPCIeErrors        = reading("card_pcie_errors_total", "Errors the card has counted on its own link to the machine since the machine started, by how bad the kernel files them, correctable, nonfatal or fatal, and the kernel's name for each. Correctable ones that keep growing are a slot or a riser going bad.", "severity", "error")
 	cardSensorTemperature = reading("card_sensor_temperature_celsius", "What each of the card's other temperature sensors reads, by the sensor's number, for a card that has any.", "sensor")
 	cardSensorLimit       = reading("card_sensor_temperature_limit_celsius", "A temperature the card warns at for one of its other sensors, by the sensor's number and the limit's.", "sensor", "limit")
+	cardDevices           = reading("card_devices", "How many disks and enclosure processors the card has found, whether it lets the kernel have them or not.")
+	cardRefusedDevices    = reading("card_refused_devices", "How many devices the card has found and keeps from the kernel: 0 unless something is wrong.")
+	cardRefusedDevice     = reading("card_refused_device_info", "Always 1, for each device the card keeps from the kernel, which is never in the kernel's own lists: its SAS address, the phy its link is on, and why, as sata_init_failed, sata_start_identification and the like for a SATA disk that failed to start, route_not_addressable, blocked, unauthorized or unsupported.", "sas_address", expanderLabel, phyLabel, "reason")
 
 	expanderPhyEvents      = reading("expander_phy_events_total", "Everything the expander counts on one of its phys since the phy was last reset, by what is counted, as the expander names it: invalid_dword, received_error, sent_ssp_frame and so on.", expanderLabel, phyLabel, "event")
 	expanderPhyPeak        = reading("expander_phy_event_peak", "The most of something the expander has seen at once on one of its phys, blocked_pathways say, since the phy was last reset.", expanderLabel, phyLabel, "event")
@@ -351,7 +354,7 @@ func (w writer) device(device *poll.Device) {
 		phy = strconv.Itoa(device.Phy)
 	}
 
-	w.Gauge(deviceInfo, 1, device.Serial, device.Disk, device.WWN, device.Vendor, device.Model, device.Revision, device.SASAddress, device.Address, device.Expander, phy, device.Enclosure, device.Slot)
+	w.Gauge(deviceInfo, 1, device.Serial, device.Disk, device.WWN, device.Vendor, device.Model, device.Revision, device.SASAddress, device.Address, device.Expander, phy, device.Enclosure, device.Slot, device.Protocol)
 	if device.State != "" {
 		w.Gauge(deviceState, 1, device.Serial, device.Disk, device.State)
 	}
@@ -577,6 +580,15 @@ func (w writer) cardSensors(sensors *poll.Sensors) {
 	for _, r := range sensors.CardReadings {
 		if number := strconv.Itoa(r.Sensor); w.First("card sensor", number) {
 			w.Gauge(cardSensorTemperature, r.Celsius, number)
+		}
+	}
+	if sensors.CardDevices != nil {
+		w.Gauge(cardDevices, pointer.From(sensors.CardDevices))
+		w.Gauge(cardRefusedDevices, len(sensors.Refused))
+	}
+	for _, d := range sensors.Refused {
+		if phy := strconv.Itoa(d.Phy); w.First("refused", d.SASAddress) {
+			w.Gauge(cardRefusedDevice, 1, d.SASAddress, d.Expander, phy, d.Reason)
 		}
 	}
 	for _, l := range sensors.CardLimits {

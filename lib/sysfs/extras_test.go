@@ -446,3 +446,73 @@ func TestACardsOtherSensors(t *testing.T) {
 		t.Errorf("over two rounds the limits were asked %d times and the readings %d, want once and twice", h.cardAsks[mpt.IOUnit8], h.cardAsks[mpt.IOUnit9])
 	}
 }
+
+// cardDevicePage is a card's page about a device it has found: its address, its handle and its parent's, the phy above it, why it is refused,
+// its flags and what it is.
+func cardDevicePage(address uint64, handle, parent uint16, phy, access byte, flags uint16, info uint32) []byte {
+	page := make([]byte, 0x30)
+	binary.LittleEndian.PutUint64(page[0x0c:], address)
+	binary.LittleEndian.PutUint16(page[0x14:], parent)
+	page[0x16], page[0x17] = phy, access
+	binary.LittleEndian.PutUint16(page[0x18:], handle)
+	binary.LittleEndian.PutUint32(page[0x1c:], info)
+	binary.LittleEndian.PutUint16(page[0x20:], flags)
+
+	return page
+}
+
+// The card is asked about each device it has found: how many disks and enclosure processors it has, and which it keeps from the kernel, where and
+// why. An expander is not counted, and nothing is asked unless turned on.
+func TestTheDevicesACardRefuses(t *testing.T) {
+	t.Parallel()
+
+	tree := sysfstest.New(t)
+	node := tree.Card(1)
+	node.Phys(0, 3, sysfstest.Rate12)
+	backplane := node.Expander(0, 1, 2, 3)
+	backplane.Phys(0, 1, sysfstest.Rate12)
+	backplane.Disk(0, "sda", "Z0000001")
+
+	h := &hardware{cards: map[uint32][]byte{0: temperatures(53, 41)}, pages: map[uint32]map[mpt.Page][]byte{0: {
+		mpt.NextExpanderPage(0xffff): expanderPage(backplane.Address(), 9, 2, 0),
+		mpt.NextDevicePage(0xffff):   cardDevicePage(0x5000cca000000001, 10, 9, 0, 0, 0x0001, 0x0401),
+		mpt.NextDevicePage(10):       cardDevicePage(0x5000c50000000002, 11, 9, 1, 0x13, 0x0001, 0x0081),
+		mpt.NextDevicePage(11):       cardDevicePage(0x5003048000000003, 12, 1, 0, 0, 0x0001, 0x0002),
+	}}}
+
+	got, err := sysfs.New(tree.Root, h.devices()).Skipping(skip.Set{skip.CardRefusedDevices: false}).Sensors(t.Context(), card)
+	if err != nil || got.Unread != nil {
+		t.Fatalf("sensors: %v, %v unread", err, got.Unread)
+	}
+	if got.CardDevices == nil || *got.CardDevices != 2 {
+		t.Errorf("the card has found %v devices, want 2: the expander is not one", got.CardDevices)
+	}
+	if want := []poll.RefusedDevice{{SASAddress: "5000c50000000002", Expander: "expander-1:0", Phy: 1, Reason: "sata_start_identification"}}; !reflect.DeepEqual(got.Refused, want) {
+		t.Errorf("refused = %+v, want %+v", got.Refused, want)
+	}
+
+	clear(h.cardAsks)
+	if plain, err := sysfs.New(tree.Root, h.devices()).Sensors(t.Context(), card); err != nil || plain.CardDevices != nil || h.cardAsks[mpt.NextDevicePage(0xffff)] != 0 {
+		t.Errorf("with it not turned on the card was asked about its devices %d times (%v)", h.cardAsks[mpt.NextDevicePage(0xffff)], err)
+	}
+}
+
+// A SATA disk is listed as one, and a SAS disk as one.
+func TestASATADiskIsSaidToBeOne(t *testing.T) {
+	t.Parallel()
+
+	tree, dirs, _ := shelfOfDisks(t)
+	tree.SATA(dirs[1])
+
+	got, err := sysfs.New(tree.Root, sysfs.Devices{}).Links(t.Context(), card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	protocols := map[string]string{}
+	for _, d := range got.Devices {
+		protocols[d.Disk] = d.Protocol
+	}
+	if want := map[string]string{"sda": "sas", "sdb": "sata", "sdc": "sas"}; !reflect.DeepEqual(protocols, want) {
+		t.Errorf("protocols = %v, want %v", protocols, want)
+	}
+}

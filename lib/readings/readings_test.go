@@ -60,8 +60,8 @@ func internal() poll.Card {
 	}
 
 	devices := []poll.Device{
-		{SASAddress: "5000cca000000040", Address: "1:0:0:0", Serial: "Z0000030", Disk: "sdb", WWN: "5000cca000000041", Vendor: "WDC", Model: "WUH722020BL5204", Revision: "C54K", Expander: backplane, Phy: 0, Enclosure: shelf, Slot: "0", State: "running", Sent: pointer.To(uint64(20141104)), Completed: pointer.To(uint64(20141103)), Errors: pointer.To(uint64(5)), Timeouts: pointer.To(uint64(0)), QueueDepth: pointer.To(uint64(64)), Timeout: pointer.To(uint64(30)), Size: pointer.To(uint64(20000588955648)), RPM: pointer.To(uint64(7200)), LogicalBlock: pointer.To(uint64(512)), PhysicalBlock: pointer.To(uint64(4096)), WriteCache: new(true), ReadCache: new(true)},
-		{SASAddress: "5000c50000000050", Address: "1:0:1:0", Serial: "Z0000031", Disk: "sdc", Vendor: "ATA", Model: "ST4000NM0035", Revision: "SN04", Expander: backplane, Phy: 1, Enclosure: shelf, Slot: "1", State: "offline", Sent: pointer.To(uint64(9000)), Completed: pointer.To(uint64(8990)), Errors: pointer.To(uint64(240)), Timeouts: pointer.To(uint64(7))},
+		{SASAddress: "5000cca000000040", Protocol: "sas", Address: "1:0:0:0", Serial: "Z0000030", Disk: "sdb", WWN: "5000cca000000041", Vendor: "WDC", Model: "WUH722020BL5204", Revision: "C54K", Expander: backplane, Phy: 0, Enclosure: shelf, Slot: "0", State: "running", Sent: pointer.To(uint64(20141104)), Completed: pointer.To(uint64(20141103)), Errors: pointer.To(uint64(5)), Timeouts: pointer.To(uint64(0)), QueueDepth: pointer.To(uint64(64)), Timeout: pointer.To(uint64(30)), Size: pointer.To(uint64(20000588955648)), RPM: pointer.To(uint64(7200)), LogicalBlock: pointer.To(uint64(512)), PhysicalBlock: pointer.To(uint64(4096)), WriteCache: new(true), ReadCache: new(true)},
+		{SASAddress: "5000c50000000050", Protocol: "sata", Address: "1:0:1:0", Serial: "Z0000031", Disk: "sdc", Vendor: "ATA", Model: "ST4000NM0035", Revision: "SN04", Expander: backplane, Phy: 1, Enclosure: shelf, Slot: "1", State: "offline", Sent: pointer.To(uint64(9000)), Completed: pointer.To(uint64(8990)), Errors: pointer.To(uint64(240)), Timeouts: pointer.To(uint64(7))},
 	}
 
 	slots := []poll.Slot{{Number: "0", Status: "ok", Powered: new(true)}, {Number: "1", Status: "critical", Fault: true, Powered: new(true)}, {Number: "2", Status: "not_installed", Locate: true, Powered: new(true)}, {Number: "3", Status: "not_installed", Powered: new(false)}}
@@ -88,6 +88,8 @@ func internal() poll.Card {
 			Enclosures:      []poll.EnclosureSensors{shelfSensors()},
 			CardReadings:    []poll.SensorReading{{Sensor: 0, Celsius: 44}},
 			CardLimits:      []poll.TemperatureLimit{{Sensor: 0, Number: 0, Celsius: 90}, {Sensor: 0, Number: 1, Celsius: 105}},
+			CardDevices:     pointer.To(4),
+			Refused:         []poll.RefusedDevice{{SASAddress: "5000c50000000060", Expander: backplane, Phy: 2, Reason: "sata_start_identification"}},
 			PhyEvents:       []poll.PhyEvent{{Expander: backplane, Phy: 12, Name: "invalid_dword", Kind: smp.Counted, Value: 13}, {Expander: backplane, Phy: 12, Name: "blocked_pathways", Kind: smp.PeakCount, Value: 2}, {Expander: backplane, Phy: 12, Name: "connection", Kind: smp.PeakSeconds, Value: 0.004}},
 			SelfConfig:      []poll.SelfConfig{{Expander: backplane, Recorded: 1, Latest: "lost_dword_sync"}},
 			Broadcasts:      []poll.Broadcast{{Expander: backplane, Kind: "change", Phy: -1, Count: 5}, {Expander: backplane, Kind: "ses", Phy: 40, Reason: 1, Count: 1}},
@@ -359,7 +361,7 @@ func TestADisk(t *testing.T) {
 	t.Parallel()
 
 	expect(t, write(t, internal()),
-		`sas_device_info{card="9500-16i",disk="sdb",enclosure="1:0:24:0",expander="expander-1:0",model="WUH722020BL5204",phy="0",revision="C54K",sas_address="5000cca000000040",scsi_address="1:0:0:0",serial="Z0000030",slot="0",vendor="WDC",wwn="5000cca000000041"} 1`,
+		`sas_device_info{card="9500-16i",disk="sdb",enclosure="1:0:24:0",expander="expander-1:0",model="WUH722020BL5204",phy="0",protocol="sas",revision="C54K",sas_address="5000cca000000040",scsi_address="1:0:0:0",serial="Z0000030",slot="0",vendor="WDC",wwn="5000cca000000041"} 1`,
 		`sas_device_state{card="9500-16i",disk="sdb",serial="Z0000030",state="running"} 1`,
 		`sas_device_state{card="9500-16i",disk="sdc",serial="Z0000031",state="offline"} 1`,
 		`sas_device_command_errors_total{card="9500-16i",disk="sdc",serial="Z0000031"} 240`,
@@ -378,7 +380,7 @@ func TestADiskTheKernelSaysLittleOf(t *testing.T) {
 	t.Parallel()
 
 	got := write(t, asked(poll.Links{Devices: []poll.Device{{SASAddress: "5000cca000000040", Phy: -1}}}))
-	expect(t, got, `sas_device_info{card="9500-16i",disk="",enclosure="",expander="",model="",phy="",revision="",sas_address="5000cca000000040",scsi_address="",serial="",slot="",vendor="",wwn=""} 1`)
+	expect(t, got, `sas_device_info{card="9500-16i",disk="",enclosure="",expander="",model="",phy="",protocol="",revision="",sas_address="5000cca000000040",scsi_address="",serial="",slot="",vendor="",wwn=""} 1`)
 
 	for _, absent := range []string{"sas_device_state", "sas_device_commands_total", "sas_device_commands_completed_total", "sas_device_command_errors_total", "sas_device_command_timeouts_total", "sas_device_queue_depth", "sas_device_timeout_seconds"} {
 		if has(got, absent) {

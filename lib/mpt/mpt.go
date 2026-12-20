@@ -26,8 +26,9 @@ const (
 	pageTypeIOUnit        = 0x00
 	pageTypeManufacturing = 0x09
 	pageTypeExtended      = 0x0f
-	// the kinds of extended page: about an expander the card has found, and about one of the card's own phys
+	// the kinds of extended page: about an expander the card has found, a device it has found, and one of the card's own phys
 	extendedExpander = 0x11
+	extendedDevice   = 0x12
 	extendedPhy      = 0x13
 	// expanderPhyForm says an address is an expander's handle and one of its phys, the phy's number that far up
 	expanderPhyForm  = 0x10000000
@@ -89,6 +90,12 @@ func PhyPage(phy int) Page {
 // once there is none after.
 func NextExpanderPage(handle uint16) Page {
 	return Page{Type: pageTypeExtended, Extended: extendedExpander, Version: 0x06, Address: uint32(handle)}
+}
+
+// NextDevicePage is the page about the device the card lists after the one with that handle: the first, after 0xffff. A card has no such page
+// after the last.
+func NextDevicePage(handle uint16) Page {
+	return Page{Type: pageTypeExtended, Extended: extendedDevice, Version: 0x09, Address: uint32(handle)}
 }
 
 // ExpanderPhyPage is the page about one phy of an expander, by the expander's handle, which says how many times its link has changed.
@@ -346,6 +353,90 @@ func ExpanderOf(page []byte) (Expander, bool) {
 		Phys:    int(page[expanderPhysOffset]),
 		Changes: int(binary.LittleEndian.Uint16(page[expanderChangesOffset:])),
 	}, true
+}
+
+// Device is what a card says of a device it has found: the handle it knows it and the one above it by, its SAS address, the phy above it its link
+// is on, and whether the card lets the kernel have it.
+type Device struct {
+	Handle  uint16
+	Parent  uint16
+	Address string
+	Phy     int
+	// access is why the card will not let the kernel have the device, 0 for none; flags and info are what else it says of it
+	access byte
+	flags  uint16
+	info   uint32
+}
+
+// Where a card's page about a device says each of those.
+const (
+	deviceAddressOffset = 0x0c
+	deviceParentOffset  = 0x14
+	devicePhyOffset     = 0x16
+	deviceAccessOffset  = 0x17
+	deviceHandleOffset  = 0x18
+	deviceInfoOffset    = 0x1c
+	deviceFlagsOffset   = 0x20
+)
+
+// What a card says of a device in its flags and its info: there now, refused as unauthorised or unsupported, and an end device, a disk or an
+// enclosure's processor rather than an expander.
+const (
+	devicePresent      = 0x0001
+	deviceUnsupported  = 0x0100
+	deviceUnauthorized = 0x8000
+	deviceTypeMask     = 0x0007
+	deviceTypeEnd      = 0x0001
+)
+
+// refusals is each reason a card gives for not letting the kernel have a device, by the number it gives. Those starting sata_start are a SATA disk
+// that failed to start up as the card asked.
+var refusals = map[byte]string{
+	0x01: "sata_init_failed", 0x02: "sata_capability_failed", 0x03: "sata_affiliation_conflict", 0x04: "sata_needs_initialization",
+	0x05: "route_not_addressable", 0x06: "smp_error_not_addressable", 0x07: "blocked",
+	0x10: "sata_start_unknown", 0x11: "sata_start_affiliation_conflict", 0x12: "sata_start_diagnostic", 0x13: "sata_start_identification",
+	0x14: "sata_start_check_power", 0x15: "sata_start_pio", 0x16: "sata_start_mdma", 0x17: "sata_start_udma", 0x18: "sata_start_zoning_violation",
+	0x19: "sata_start_not_addressable",
+}
+
+// DeviceOf reads what a card says of a device out of its page about it.
+func DeviceOf(page []byte) (Device, bool) {
+	if len(page) <= deviceFlagsOffset+1 {
+		return Device{}, false
+	}
+
+	return Device{
+		Handle:  binary.LittleEndian.Uint16(page[deviceHandleOffset:]),
+		Parent:  binary.LittleEndian.Uint16(page[deviceParentOffset:]),
+		Address: fmt.Sprintf("%016x", binary.LittleEndian.Uint64(page[deviceAddressOffset:])),
+		Phy:     int(page[devicePhyOffset]),
+		access:  page[deviceAccessOffset],
+		flags:   binary.LittleEndian.Uint16(page[deviceFlagsOffset:]),
+		info:    binary.LittleEndian.Uint32(page[deviceInfoOffset:]),
+	}, true
+}
+
+// End says the device is there now and is a disk or an enclosure's processor, not an expander.
+func (d Device) End() bool {
+	return d.flags&devicePresent != 0 && d.info&deviceTypeMask == deviceTypeEnd
+}
+
+// Refused is why the card will not let the kernel have the device, in a word, and empty when it lets it.
+func (d Device) Refused() string {
+	switch {
+	case d.access != 0:
+		if reason, known := refusals[d.access]; known {
+			return reason
+		}
+
+		return fmt.Sprintf("status_%02x", d.access)
+	case d.flags&deviceUnauthorized != 0:
+		return "unauthorized"
+	case d.flags&deviceUnsupported != 0:
+		return "unsupported"
+	}
+
+	return ""
 }
 
 // Where a card lists its sensors in its IOUnit8 and IOUnit9 pages: how many, from where, each taking so many bytes.

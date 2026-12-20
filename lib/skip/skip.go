@@ -47,6 +47,8 @@ const (
 	CardPCIeErrors Part = "card-pcie-errors"
 	// CardTemperatureLimits is the temperatures the card warns at, and what its other sensors read, which takes root.
 	CardTemperatureLimits Part = "card-temperature-limits"
+	// CardRefusedDevices is the devices each card keeps from the kernel and why, which takes root and one question of the card for each device.
+	CardRefusedDevices Part = "card-refused-devices"
 	// ExpanderPhyEvents is everything each expander counts on each lane, which takes root and one question of the expander for each lane a round.
 	ExpanderPhyEvents Part = "expander-phy-events"
 	// ExpanderSelfConfig is the faults each expander has recorded in finding what is wired to it, which takes root.
@@ -84,7 +86,7 @@ const (
 var Parts = []Part{Poll, Cards, Expanders, Phys, PhyErrors, LinkChanges, Devices, DevicePower, Enclosures, Slots, CardSensors, EnclosureSensors}
 
 // Extras is every part that is left out unless turned on, in the order they are listed.
-var Extras = []Part{CardPCIeErrors, CardTemperatureLimits, ExpanderPhyEvents, ExpanderSelfConfig, ExpanderBroadcasts, DeviceDetails, DeviceProgress, DevicePowerSettings, DevicePowerCounts, DeviceCycles, DeviceErrors, DeviceWear, DeviceLinks, EnclosureCommands, SlotMarks, EnclosurePages}
+var Extras = []Part{CardPCIeErrors, CardTemperatureLimits, CardRefusedDevices, ExpanderPhyEvents, ExpanderSelfConfig, ExpanderBroadcasts, DeviceDetails, DeviceProgress, DevicePowerSettings, DevicePowerCounts, DeviceCycles, DeviceErrors, DeviceWear, DeviceLinks, EnclosureCommands, SlotMarks, EnclosurePages}
 
 // all is every part and every extra.
 var all = slices.Concat(Parts, Extras)
@@ -103,7 +105,7 @@ var within = map[Part][]Part{
 	Devices:          {DevicePower, DeviceDetails, DeviceProgress, DevicePowerSettings, DevicePowerCounts, DeviceCycles, DeviceErrors, DeviceWear, DeviceLinks},
 	Enclosures:       {Slots, EnclosureSensors, EnclosureCommands, SlotMarks, EnclosurePages},
 	Slots:            {SlotMarks},
-	CardSensors:      {LinkChanges, CardTemperatureLimits},
+	CardSensors:      {LinkChanges, CardTemperatureLimits, CardRefusedDevices},
 	EnclosureSensors: {SlotMarks, EnclosurePages},
 }
 
