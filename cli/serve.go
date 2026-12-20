@@ -39,6 +39,12 @@ enclosures those questions. --metrics names the only parts to ask about instead,
 what each is within: --metrics slots asks about the enclosures' slots and nothing else. Whether
 each card is up is always reported.
 
+Some parts are off unless --extra names them, or all: card-pcie-errors,
+card-temperature-limits, expander-phy-events, expander-self-config, expander-broadcasts,
+device-details, device-progress, device-power-settings, device-power-counts, device-cycles,
+device-errors, device-wear, device-links, enclosure-commands, slot-marks and enclosure-pages.
+Most ask the hardware more, and the disks' may wake one that has spun down.
+
 Every reading says which card it hangs off in its card label, by the card's model: 9500-16i.
 --card-names gives a card a name of your choosing in place of that, as 9500-16e=jbod, where a
 card is named by what it goes by without one or by its SAS address.
@@ -48,7 +54,7 @@ scrapes the page does not say whose it is.
 
 Every setting is also an environment variable: SAS_EXPORTER_SYSFS, SAS_EXPORTER_DEV,
 SAS_EXPORTER_LISTEN, SAS_EXPORTER_LABELS, SAS_EXPORTER_METRICS, SAS_EXPORTER_SKIP,
-SAS_EXPORTER_CARD_NAMES and SAS_EXPORTER_INTERVALS.`,
+SAS_EXPORTER_EXTRA, SAS_EXPORTER_CARD_NAMES and SAS_EXPORTER_INTERVALS.`,
 		Args:          cobra.NoArgs,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {

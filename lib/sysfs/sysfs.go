@@ -22,7 +22,6 @@ import (
 
 	"github.com/katbyte/sas-exporter/lib/mpt"
 	"github.com/katbyte/sas-exporter/lib/poll"
-	"github.com/katbyte/sas-exporter/lib/sense"
 	"github.com/katbyte/sas-exporter/lib/ses"
 	"github.com/katbyte/sas-exporter/lib/skip"
 )
@@ -89,9 +88,13 @@ type Kernel struct {
 	// connector each lane is wired to, which not every enclosure has: each is asked for either once and not again
 	limitless map[string]bool
 	laneless  map[string]bool
-	// silent is the disks that took seconds to fail to say how they are, by SAS address: each is not asked again, since the kernel sets about
-	// getting back a disk that does not answer
+	// silent is the disks and the expanders that took seconds to fail to answer, by SAS address: each is not asked again, since the kernel sets
+	// about getting back a device that does not answer, and resets the card over an expander that does not
 	silent map[string]bool
+	// none is the questions a disk or an expander said it has no answer to, by its SAS address and the question: each is not asked again
+	none map[string]bool
+	// cardLimits is the temperatures each card warns at, which a card says once and is not asked again
+	cardLimits map[string][]poll.TemperatureLimit
 }
 
 // Devices is how the hardware itself is asked for what is not in /sys. Either may be nil, for something that is not to be asked.
@@ -103,11 +106,15 @@ type Devices struct {
 	CardPage func(ctx context.Context, driver string, id uint32, page mpt.Page) ([]byte, error)
 	// Sense is what a disk says when asked how it is, asked of the SCSI device of that name: sg7.
 	Sense func(ctx context.Context, device string) ([]byte, error)
+	// Command is a disk's answer to one question that only reads, asked of the SCSI device of that name, with that much room for the answer.
+	Command func(ctx context.Context, device string, command []byte, room int) ([]byte, error)
+	// SMP is an expander's answer to one question that only reads, asked of the expander of that name through its card: expander-1:0.
+	SMP func(ctx context.Context, expander string, question []byte) ([]byte, error)
 }
 
 // New is the kernel whose /sys is at root, with those ways of asking the hardware itself.
 func New(root string, devices Devices) *Kernel {
-	return &Kernel{root: root, devices: devices, read: os.ReadFile, refused: map[string]error{}, connectors: map[string][]poll.CardConnector{}, limitless: map[string]bool{}, laneless: map[string]bool{}, silent: map[string]bool{}}
+	return &Kernel{root: root, devices: devices, read: os.ReadFile, refused: map[string]error{}, connectors: map[string][]poll.CardConnector{}, limitless: map[string]bool{}, laneless: map[string]bool{}, silent: map[string]bool{}, none: map[string]bool{}, cardLimits: map[string][]poll.TemperatureLimit{}}
 }
 
 // Skipping leaves those parts out: they are not read, and what costs the hardware a question is not asked.
@@ -246,7 +253,13 @@ func (k *Kernel) hba(name string) (poll.HBA, error) {
 		hba.SASAddress = k.firstPhyAddress(dir)
 	}
 
-	hba.Slot, err = k.slot(filepath.Dir(dir))
+	if hba.Slot, err = k.slot(filepath.Dir(dir)); err != nil {
+		return poll.HBA{}, err
+	}
+
+	if !k.skip.Has(skip.CardPCIeErrors) {
+		hba.PCIeErrors, err = k.pcieErrors(filepath.Dir(dir))
+	}
 
 	return hba, err
 }
@@ -670,7 +683,13 @@ func (k *Kernel) device(e end, expander string, phy int) (poll.Device, bool, err
 	}
 
 	device.Serial, device.Disk = k.named(dir)
-	device.Enclosure, device.Slot, err = k.seat(dir)
+	if device.Enclosure, device.Slot, err = k.seat(dir); err != nil {
+		return poll.Device{}, false, err
+	}
+
+	if !k.skip.Has(skip.DeviceDetails) {
+		err = k.details(dir, device.Disk, &device)
+	}
 
 	return device, true, err
 }
@@ -814,6 +833,9 @@ func (k *Kernel) enclosure(ctx context.Context, scsi, name, expander string) (po
 		Revision: device.optional("rev"),
 		Expander: expander,
 	}
+	if !k.skip.Has(skip.EnclosureCommands) {
+		enclosure.Commands = &poll.Commands{Sent: device.count("iorequest_cnt"), Completed: device.count("iodone_cnt"), Errors: device.count("ioerr_cnt"), Timeouts: device.count("iotmo_cnt")}
+	}
 	if err := cmp.Or(device.err, own.err); err != nil {
 		return poll.Enclosure{}, err
 	}
@@ -897,7 +919,7 @@ func (k *Kernel) Sensors(ctx context.Context, hba string) (poll.Sensors, error) 
 
 	var top node
 	var expanders map[string]string
-	if k.devices.CardPage != nil || k.devices.Diagnostic != nil || k.devices.Sense != nil {
+	if k.devices.CardPage != nil || k.devices.Diagnostic != nil || k.devices.Sense != nil || k.devices.Command != nil || k.devices.SMP != nil {
 		if top, err = k.tree(dir, "", 0); err != nil {
 			return poll.Sensors{}, err
 		}
@@ -905,10 +927,10 @@ func (k *Kernel) Sensors(ctx context.Context, hba string) (poll.Sensors, error) 
 	}
 
 	// each of what the card is asked is asked only once the one before was answered: a card that fails one is asked nothing more
-	if card, err := k.cardOf(hba, dir); err != nil || card.driver != "" {
+	if c, err := k.cardOf(hba, dir); err != nil || c.driver != "" {
 		var page []byte
 		if err == nil {
-			page, err = card.ask(ctx, mpt.IOUnit7)
+			page, err = c.ask(ctx, mpt.IOUnit7)
 		}
 		note("the card's temperature", err)
 
@@ -917,12 +939,16 @@ func (k *Kernel) Sensors(ctx context.Context, hba string) (poll.Sensors, error) 
 		s.PowerMode = mpt.PowerMode(page)
 
 		if err == nil && !k.skip.Has(skip.Phys) {
-			s.Connectors, err = card.connectors(ctx)
+			s.Connectors, err = c.connectors(ctx)
 			note("the card's connectors", err)
 		}
 		if err == nil && !k.skip.Has(skip.LinkChanges) {
-			s.Changes, s.ExpanderChanges, err = card.changes(ctx, &top, expanders)
+			s.Changes, s.ExpanderChanges, err = c.changes(ctx, &top, expanders)
 			note("how often the card's links have changed", err)
+		}
+		if err == nil && !k.skip.Has(skip.CardTemperatureLimits) {
+			s.CardReadings, s.CardLimits, err = c.sensors(ctx)
+			note("the card's other temperatures and their limits", err)
 		}
 	}
 
@@ -931,12 +957,21 @@ func (k *Kernel) Sensors(ctx context.Context, hba string) (poll.Sensors, error) 
 		note("the enclosures' sensors", err)
 	}
 
-	if k.devices.Sense != nil && !k.skip.Has(skip.DevicePower) {
-		asking := powers{k: k}
-		note("the disks' power states", asking.below(ctx, &top))
-		s.Power = asking.read
+	if k.devices.SMP != nil && k.skip.Any(skip.ExpanderQuestions) {
+		asking := expanderAsking{k: k}
+		note("the expanders", asking.below(ctx, &top))
+		s.PhyEvents, s.SelfConfig, s.Broadcasts = asking.events, asking.faults, asking.notices
 		for _, err := range asking.unread() {
-			note("a disk's power state", err)
+			note("an expander", err)
+		}
+	}
+
+	if k.asksDisks() {
+		asking := disks{k: k}
+		note("the disks", asking.below(ctx, &top))
+		s.Power, s.Disks = asking.power, asking.read
+		for _, err := range asking.unread() {
+			note("a disk", err)
 		}
 	}
 
@@ -1224,6 +1259,11 @@ func (k *Kernel) enclosureSensors(ctx context.Context, dir string, expanders map
 		out.Elements = append(out.Elements, element)
 	}
 
+	if !k.skip.Has(skip.SlotMarks) {
+		out.Marks = k.slotMarks(dir, &enclosure)
+	}
+	k.otherPages(ctx, filepath.Base(generic), &out)
+
 	for _, lane := range k.lanes(ctx, dir, filepath.Base(generic), &enclosure, pages[0]) {
 		if name, known := expanders[lane.Expander]; known && names[lane.Connector] != "" {
 			out.Lanes = append(out.Lanes, poll.Lane{Expander: name, Phy: lane.Phy, Connector: names[lane.Connector]})
@@ -1231,145 +1271,6 @@ func (k *Kernel) enclosureSensors(ctx context.Context, dir string, expanders map
 	}
 
 	return out, nil
-}
-
-// powers gathers the power state of each disk on one card as its tree is gone through.
-type powers struct {
-	k    *Kernel
-	read []poll.DevicePower
-	// failed is the first few disks that would not say and more how many others there were, and quiet says one took so long over it that no more
-	// are asked this round
-	failed []error
-	more   int
-	quiet  bool
-}
-
-// fail notes a disk that would not say, by name for the first few and by number after.
-func (p *powers) fail(err error) {
-	if len(p.failed) < most {
-		p.failed = append(p.failed, err)
-
-		return
-	}
-
-	p.more++
-}
-
-// unreadable says a device's own files could not be read. One that went as it was being read is no failure, and any other is noted and does not
-// stop the rest being asked.
-func (p *powers) unreadable(name string, err error) bool {
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		p.fail(fmt.Errorf("%s: %w", name, err))
-	}
-
-	return err != nil
-}
-
-// unread is the disks that would not say, each as an error of its own.
-func (p *powers) unread() []error {
-	if p.more == 0 {
-		return p.failed
-	}
-
-	return append(slices.Clone(p.failed), fmt.Errorf("and %d more", p.more))
-}
-
-// below asks each SAS disk below one card or expander what power state it is in. The first that cannot be asked at all stops the rest being
-// asked, and is the error: they are opened the same way and would be refused the same way.
-func (p *powers) below(ctx context.Context, n *node) error {
-	for i := range n.ports {
-		for _, e := range n.ports[i].ends {
-			if err := p.disk(ctx, e); err != nil {
-				return err
-			}
-		}
-
-		for j := range n.ports[i].expanders {
-			if err := p.below(ctx, &n.ports[i].expanders[j]); err != nil {
-				return err
-			}
-		}
-	}
-
-	return nil
-}
-
-// disk asks the device at the end of one line what power state it is in, if it is a SAS disk the kernel has made a device to ask through. The
-// question is one the disk's electronics answer, so a disk that is asleep stays so. A disk that takes seconds to fail to answer is the last asked
-// this round, and is not asked again until the program is started again.
-func (p *powers) disk(ctx context.Context, e end) error {
-	if p.quiet {
-		return nil
-	}
-
-	dir, err := scsiDir(e)
-	if p.unreadable(e.name, err) || dir == "" {
-		return nil
-	}
-
-	a := attrs{k: p.k, dir: dir}
-	line := attrs{k: p.k, dir: filepath.Join(e.dir, sasDeviceDir, e.name)}
-	kind, speaks, at := a.text("type"), line.optional("target_port_protocols"), line.text("sas_address")
-	if p.unreadable(e.name, cmp.Or(a.err, line.err)) {
-		return nil
-	}
-	if !slices.Contains(diskKinds, kind) || (speaks != "" && !strings.Contains(speaks, sasProtocol)) {
-		return nil
-	}
-
-	generic, err := os.Readlink(filepath.Join(dir, "generic"))
-	if err != nil {
-		return nil //nolint:nilerr // the kernel has made no device to ask this disk through, so it is left unasked as a SATA one is
-	}
-
-	name := filepath.Base(dir)
-	p.k.mu.Lock()
-	silent := p.k.silent[at]
-	p.k.mu.Unlock()
-	if silent {
-		return nil
-	}
-
-	start := time.Now()
-	answer, err := p.ask(ctx, filepath.Base(generic))
-	took := time.Since(start)
-
-	switch {
-	case err == nil:
-		state, by := answer.Power()
-		number, disk := p.k.named(dir)
-		p.read = append(p.read, poll.DevicePower{Serial: number, Disk: disk, State: state, By: by})
-	case kept(err) || ctx.Err() != nil:
-		return err
-	case took >= slow:
-		p.quiet = true
-		p.k.mu.Lock()
-		p.k.silent[at] = true
-		p.k.mu.Unlock()
-		p.fail(fmt.Errorf("%s took %s and failed, so no more disks were asked this round and it is not asked again: %w", name, took.Round(time.Millisecond), err))
-	default:
-		p.fail(fmt.Errorf("%s: %w", name, err))
-	}
-
-	return nil
-}
-
-// ask asks one disk how it is, through the device of that name. A disk with news it had been waiting to give, a restart say, gives that first, and
-// is asked once more.
-func (p *powers) ask(ctx context.Context, device string) (sense.Answer, error) {
-	var answer sense.Answer
-	for range 2 {
-		sent, err := p.k.devices.Sense(ctx, device)
-		if err != nil {
-			return sense.Answer{}, err
-		}
-
-		if answer, err = sense.Parse(sent); err != nil || !answer.Again() {
-			return answer, err
-		}
-	}
-
-	return answer, nil
 }
 
 // lanes asks an enclosure which connector each lane of its expanders is wired to. Not every enclosure has that page, and going without costs only

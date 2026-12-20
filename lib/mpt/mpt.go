@@ -75,6 +75,9 @@ var (
 	IOUnit7 = Page{Type: pageTypeIOUnit, Number: 7, Version: 0x05}
 	// Manufacturing7 is the page that says which connector each of the card's phys is wired to.
 	Manufacturing7 = Page{Type: pageTypeManufacturing, Number: 7, Version: 0x01}
+	// IOUnit8 is the page of the temperatures a card warns at, for each of its sensors, and IOUnit9 what each of those sensors reads.
+	IOUnit8 = Page{Type: pageTypeIOUnit, Number: 8}
+	IOUnit9 = Page{Type: pageTypeIOUnit, Number: 9}
 )
 
 // PhyPage is the page about one of the card's own phys, which says how many times its link has changed.
@@ -343,4 +346,74 @@ func ExpanderOf(page []byte) (Expander, bool) {
 		Phys:    int(page[expanderPhysOffset]),
 		Changes: int(binary.LittleEndian.Uint16(page[expanderChangesOffset:])),
 	}, true
+}
+
+// Where a card lists its sensors in its IOUnit8 and IOUnit9 pages: how many, from where, each taking so many bytes.
+const (
+	sensorsCountOffset = 0x0c
+	sensorsOffset      = 0x10
+	limitSensorSize    = 0x18
+	readingSensorSize  = 0x10
+	// limitsOffset is where a sensor's four limits are among its bytes, and validOffset where it says it has a reading
+	limitsOffset = 0x04
+	validOffset  = 0x04
+)
+
+// Limit is one temperature a card warns at for one of its sensors, in degrees Celsius, by the sensor's number and the limit's.
+type Limit struct {
+	Sensor  int
+	Number  int
+	Celsius float64
+}
+
+// Limits reads the temperatures a card warns at from its IOUnit8 page: up to four for each sensor, each only when the card has it turned on.
+func Limits(page []byte) []Limit {
+	var out []Limit
+	for sensor := range listed(page) {
+		at := sensorsOffset + sensor*limitSensorSize
+		if at+limitSensorSize > len(page) {
+			break
+		}
+
+		on := binary.LittleEndian.Uint16(page[at:])
+		for number := range 4 {
+			if on&(1<<number) != 0 {
+				out = append(out, Limit{Sensor: sensor, Number: number, Celsius: float64(binary.LittleEndian.Uint16(page[at+limitsOffset+2*number:]))})
+			}
+		}
+	}
+
+	return out
+}
+
+// Reading is what one of a card's sensors reads, in degrees Celsius, by its number.
+type Reading struct {
+	Sensor  int
+	Celsius float64
+}
+
+// Readings reads what each of a card's sensors reads from its IOUnit9 page, leaving out one that says it has no reading.
+func Readings(page []byte) []Reading {
+	var out []Reading
+	for sensor := range listed(page) {
+		at := sensorsOffset + sensor*readingSensorSize
+		if at+readingSensorSize > len(page) {
+			break
+		}
+
+		if page[at+validOffset]&0x01 != 0 {
+			out = append(out, Reading{Sensor: sensor, Celsius: float64(binary.LittleEndian.Uint16(page[at:]))})
+		}
+	}
+
+	return out
+}
+
+// listed is how many sensors a card says its page lists, and none for a page too short to say.
+func listed(page []byte) int {
+	if len(page) <= sensorsCountOffset {
+		return 0
+	}
+
+	return int(page[sensorsCountOffset])
 }

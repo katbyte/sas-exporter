@@ -3,6 +3,7 @@ package mpt_test
 import (
 	"encoding/binary"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -223,5 +224,40 @@ func TestHowOftenALinkHasChanged(t *testing.T) {
 	expander[0x20] = 51
 	if got, ok := mpt.ExpanderOf(expander); !ok || got != (mpt.Expander{Handle: 9, Address: "500304801eb5a03f", Phys: 51, Changes: 300}) {
 		t.Errorf("the expander = %+v (%t), want handle 9, its address, 51 phys and 300 changes", got, ok)
+	}
+}
+
+// A card's limits are read for each sensor, only those it has turned on, and what its sensors read only where each says it has a reading.
+func TestACardsSensorsAndLimits(t *testing.T) {
+	t.Parallel()
+
+	limits := make([]byte, 0x10+2*0x18)
+	limits[0x0c] = 2
+	binary.LittleEndian.PutUint16(limits[0x10:], 0x0005)
+	binary.LittleEndian.PutUint16(limits[0x14:], 85)
+	binary.LittleEndian.PutUint16(limits[0x16:], 95)
+	binary.LittleEndian.PutUint16(limits[0x18:], 105)
+	binary.LittleEndian.PutUint16(limits[0x28:], 0x0002)
+	binary.LittleEndian.PutUint16(limits[0x2e:], 70)
+
+	want := []mpt.Limit{{Sensor: 0, Number: 0, Celsius: 85}, {Sensor: 0, Number: 2, Celsius: 105}, {Sensor: 1, Number: 1, Celsius: 70}}
+	if got := mpt.Limits(limits); !reflect.DeepEqual(got, want) {
+		t.Errorf("the limits read as %+v, want %+v", got, want)
+	}
+
+	readings := make([]byte, 0x10+3*0x10)
+	readings[0x0c] = 3
+	binary.LittleEndian.PutUint16(readings[0x10:], 48)
+	readings[0x14] = 0x01
+	binary.LittleEndian.PutUint16(readings[0x20:], 99)
+	binary.LittleEndian.PutUint16(readings[0x30:], 51)
+	readings[0x34] = 0x01
+
+	if got := mpt.Readings(readings); !reflect.DeepEqual(got, []mpt.Reading{{Sensor: 0, Celsius: 48}, {Sensor: 2, Celsius: 51}}) {
+		t.Errorf("the sensors read as %+v", got)
+	}
+
+	if mpt.Limits(limits[:8]) != nil || mpt.Readings(readings[:0x18]) != nil {
+		t.Error("a page cut off was read")
 	}
 }

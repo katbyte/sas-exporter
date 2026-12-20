@@ -249,6 +249,72 @@ Everything is on the page unless `--skip` (`SAS_EXPORTER_SKIP`) names it: `--ski
 - A name that is no part, in either list, stops the program at start, naming the parts there are, rather than leave nothing out unnoticed.
 - The cost of a part shows in `sas_poll_duration_seconds`: links for the cards, phys and disks, enclosures for the slots, sensors for what is asked of the hardware.
 
+## Extras
+
+Some parts are off unless `--extra` (`SAS_EXPORTER_EXTRA`) turns them on: `--extra device-errors,device-wear`, or `--extra all`. Each asks the hardware more, or says what few want to know. `--skip` leaves an extra out as it does any part, and leaving a part out leaves out the extras within it.
+
+| `--extra` | What it adds | What it asks |
+|---|---|---|
+| `card-pcie-errors` | errors on each card's own link to the machine | nothing: it is in `/sys` |
+| `card-temperature-limits` | the card's other temperature sensors, and the temperatures it warns at | one more of the card's pages a round, and the limits once. *Root* |
+| `device-details` | each disk's size, speed, block sizes and caches | nothing: it is in `/sys` |
+| `device-progress` | how far a disk is through a self-test, a format or an erase | nothing more: it comes with the power state. *Root* |
+| `device-power-settings` | which power states a disk has, its timers, and how long each takes to come back from | two questions of each SAS disk a round. *Root* |
+| `device-power-counts` | how often a disk has gone into each power state | one. *Root* |
+| `device-cycles` | how often a disk has started and stopped and parked its heads, beside what it was made for | one. *Root* |
+| `device-errors` | a disk's own error counts, bad blocks, and whether it expects to fail | six. *Root* |
+| `device-wear` | how worn a solid state disk is | one. *Root* |
+| `device-links` | errors at the disk's own end of each link | one. *Root* |
+| `expander-phy-events` | everything each expander counts on each phy | one question of each expander for each phy a round. *Root* |
+| `expander-self-config` | faults each expander has recorded in finding what is wired to it | one of each expander. *Root* |
+| `expander-broadcasts` | notices of change each expander has sent | five of each expander. *Root* |
+| `enclosure-commands` | commands each enclosure's own processor has had | nothing: it is in `/sys` |
+| `slot-marks` | what an enclosure says of each slot beyond its status and lights | nothing more: it is in the status already asked for. *Root* |
+| `enclosure-pages` | the pages an enclosure has, and its words on itself | up to five more pages of each enclosure a round. *Root* |
+
+- The questions of a disk are answered by the disk, and may wake one that has spun down.
+- smartctl_exporter has much the same of each disk. These are for a machine without it.
+- A disk or an expander that says it has no such page is not asked for it again.
+- One that takes seconds to fail is not asked again until the program is restarted. See [what needs root](root.md).
+
+### The extras' readings
+
+| Reading | Labels | What it says |
+|---|---|---|
+| `sas_card_pcie_errors_total` | `severity`, `error` | errors since the machine started: `correctable`, `nonfatal` or `fatal`, by the kernel's name for each |
+| `sas_card_sensor_temperature_celsius` | `sensor` | each of the card's other temperature sensors, by number |
+| `sas_card_sensor_temperature_limit_celsius` | `sensor`, `limit` | a temperature the card warns at |
+| `sas_device_size_bytes` | `serial`, `disk` | how much the disk holds |
+| `sas_device_rotation_rpm` | `serial`, `disk` | how fast its platters turn: 0 for a solid state disk |
+| `sas_device_logical_block_bytes`, `sas_device_physical_block_bytes` | `serial`, `disk` | the blocks it is addressed in, and those it writes at once |
+| `sas_device_write_cache_enabled`, `sas_device_read_cache_enabled` | `serial`, `disk` | whether each cache is on |
+| `sas_device_operation_progress_ratio` | `serial`, `disk`, `operation` | how far through: `self_test`, `format`, `sanitize` or `operation`. Absent when it is doing nothing |
+| `sas_device_power_condition_supported`, `sas_device_power_condition_enabled` | `serial`, `disk`, `state` | whether it has the power state, and whether its timer for it is on |
+| `sas_device_power_condition_timer_seconds` | `serial`, `disk`, `state` | how long it waits idle before going into it |
+| `sas_device_power_condition_recovery_seconds` | `serial`, `disk`, `state` | how long it takes to come back from it |
+| `sas_device_power_transitions_total` | `serial`, `disk`, `state` | times it has gone into it since it was made |
+| `sas_device_start_stop_cycles_total`, `sas_device_load_unload_cycles_total` | `serial`, `disk` | times it has spun up and parked its heads |
+| `sas_device_start_stop_cycles_limit`, `sas_device_load_unload_cycles_limit` | `serial`, `disk` | how many of each it was made for |
+| `sas_device_errors_total` | `serial`, `disk`, `operation`, `error` | its own count, by `read`, `write`, `verify` or `other`. `uncorrected` is data it could not give back |
+| `sas_device_bytes_total` | `serial`, `disk`, `operation` | bytes it has read, written or verified |
+| `sas_device_grown_defects` | `serial`, `disk` | bad blocks it has found since it was made |
+| `sas_device_predicted_failure` | `serial`, `disk` | 1 when it expects to fail |
+| `sas_device_wear_ratio` | `serial`, `disk` | how much of a solid state disk's life is used: 1 is all it was made for |
+| `sas_device_link_errors_total` | `serial`, `disk`, `port`, `phy`, `error` | errors at the disk's end of a link, as for `sas_phy_errors_total` |
+| `sas_expander_phy_events_total` | `expander`, `phy`, `event` | each count, as the expander names it: `invalid_dword`, `received_error`, `sent_ssp_frame` and the rest |
+| `sas_expander_phy_event_peak`, `sas_expander_phy_event_peak_seconds` | `expander`, `phy`, `event` | the most seen at once, and the longest anything took |
+| `sas_expander_self_config_faults` | `expander` | faults it holds |
+| `sas_expander_self_config_latest_fault` | `expander`, `fault` | always 1; the latest |
+| `sas_expander_broadcasts_total` | `expander`, `kind`, `phy`, `reason` | notices sent. `phy` is empty for none in particular |
+| `sas_enclosure_commands_total` and the `_completed`, `command_errors` and `command_timeouts` totals | `enclosure` | as for a disk's |
+| `sas_enclosure_slot_mark` | `enclosure`, `slot`, `mark` | 1 when the enclosure says it: `predicted_failure`, `do_not_remove`, `hot_spare`, `rebuilding` and the like |
+| `sas_enclosure_page_info` | `enclosure`, `page` | always 1 for each page it has |
+| `sas_enclosure_help_info`, `sas_enclosure_string_info`, `sas_enclosure_nickname_info` | `enclosure`, `subenclosure`, `text` or `nickname` | always 1; its words on itself |
+| `sas_enclosure_firmware_status` | `enclosure`, `subenclosure`, `status` | always 1; how loading new firmware is going: `none` when it is not |
+
+- A phy's event counts and the disk's link errors go back to 0 when the phy is reset.
+- An expander keeps sixteen bits of each notice count.
+
 ## Left out on purpose
 
 The kernel lists a few more things that would say nothing, or say it wrongly:

@@ -53,6 +53,16 @@ type HBA struct {
 	// the card at once. Each is nil for a driver that does not say.
 	InFlight *uint64
 	Queue    *uint64
+	// PCIeErrors is the errors the card has counted on its link to the machine, and empty when they were not asked for or the kernel does not say.
+	PCIeErrors []PCIeError
+}
+
+// PCIeError is how many of one kind of error a card has counted on its link to the machine: correctable, nonfatal or fatal, as the kernel files
+// them, and the kernel's name for it.
+type PCIeError struct {
+	Severity string
+	Name     string
+	Count    uint64
 }
 
 // PCIeLink is a card's own link to the machine: how fast each of its lanes runs and how many there are, beside the most the card and its slot can
@@ -186,6 +196,15 @@ type Device struct {
 	// before giving up on it. Each is nil where the kernel does not say.
 	QueueDepth *uint64
 	Timeout    *uint64
+	// Size is how many bytes the disk holds, RPM how fast its platters turn, 0 for a disk with none, and LogicalBlock and PhysicalBlock the bytes
+	// in each block it is addressed in and in each it writes at once. WriteCache and ReadCache say whether each of its caches is on. Each is nil
+	// where the kernel does not say, or where they were not asked for.
+	Size          *uint64
+	RPM           *uint64
+	LogicalBlock  *uint64
+	PhysicalBlock *uint64
+	WriteCache    *bool
+	ReadCache     *bool
 }
 
 // Enclosure is one shelf of slots, as its own processor describes it.
@@ -203,6 +222,17 @@ type Enclosure struct {
 	// x40-66.16.11.0.
 	VendorSpecific string
 	Slots          []Slot
+	// Commands is how many commands the enclosure's own processor has had, and nil where they were not asked for.
+	Commands *Commands
+}
+
+// Commands is what the kernel counts of the commands it sends a device: sent, come back, come back with anything but success, and never answered.
+// Each is nil where the kernel keeps no such count.
+type Commands struct {
+	Sent      *uint64
+	Completed *uint64
+	Errors    *uint64
+	Timeouts  *uint64
 }
 
 // Slot is one bay of an enclosure.
@@ -237,6 +267,17 @@ type Sensors struct {
 	Enclosures      []EnclosureSensors
 	// Power is the power state each disk says it is in. Empty where the disks were not asked.
 	Power []DevicePower
+	// CardReadings is what each of the card's other temperature sensors reads, and CardLimits the temperatures it warns at for each. Empty for a
+	// card that has none, or that was not asked.
+	CardReadings []SensorReading
+	CardLimits   []TemperatureLimit
+	// PhyEvents is everything each expander counts on each of its phys, SelfConfig the faults each has recorded in finding what is wired to it,
+	// and Broadcasts the notices of change each has sent. Each is empty where they were not asked for.
+	PhyEvents  []PhyEvent
+	SelfConfig []SelfConfig
+	Broadcasts []Broadcast
+	// Disks is what each disk says of itself beyond its power state, and empty where none of it was asked for.
+	Disks []DiskSensors
 	// Unread is what would not answer this time, and nil when everything asked did. The rest is as it was read.
 	Unread error
 	// Unavailable says what could not be asked at all here and why, as a line for the log: no leave to open a device, say. Empty when everything
@@ -246,7 +287,7 @@ type Sensors struct {
 
 // Nothing says there is not one reading here: nothing could be asked, or there was nothing to ask.
 func (s *Sensors) Nothing() bool {
-	return len(s.Temperatures) == 0 && s.Speed == 0 && len(s.Connectors) == 0 && len(s.Changes) == 0 && len(s.Enclosures) == 0 && len(s.Power) == 0 && s.Unread == nil
+	return len(s.Temperatures) == 0 && s.Speed == 0 && len(s.Connectors) == 0 && len(s.Changes) == 0 && len(s.Enclosures) == 0 && len(s.Power) == 0 && len(s.CardReadings) == 0 && len(s.CardLimits) == 0 && len(s.PhyEvents) == 0 && len(s.SelfConfig) == 0 && len(s.Broadcasts) == 0 && len(s.Disks) == 0 && s.Unread == nil
 }
 
 // DevicePower is the power state one disk says it is in, asked of the disk itself in a way that does not wake it.
@@ -258,6 +299,112 @@ type DevicePower struct {
 	// its own or command, and empty for a disk that does not say.
 	State string
 	By    string
+}
+
+// SensorReading is what one of a card's temperature sensors reads, by the sensor's number.
+type SensorReading struct {
+	Sensor  int
+	Celsius float64
+}
+
+// TemperatureLimit is one temperature a card warns at for one of its sensors, by the sensor's number and the limit's.
+type TemperatureLimit struct {
+	Sensor  int
+	Number  int
+	Celsius float64
+}
+
+// PhyEvent is one thing an expander counts on one of its phys: a count since the phy was reset, the most of something seen at once, or the
+// longest something took in seconds, as Kind says.
+type PhyEvent struct {
+	Expander string
+	Phy      int
+	Name     string
+	Kind     string
+	Value    float64
+}
+
+// SelfConfig is the faults one expander has recorded in finding what is wired to it: how many it holds, and the latest, empty for none.
+type SelfConfig struct {
+	Expander string
+	Recorded int
+	Latest   string
+}
+
+// Broadcast is how many notices of one kind of change an expander has sent from one phy for one reason. Phy is -1 for notices from no phy in
+// particular.
+type Broadcast struct {
+	Expander string
+	Kind     string
+	Phy      int
+	Reason   int
+	Count    int
+}
+
+// DiskSensors is what one disk says of itself beyond its power state. Each part is empty or nil where it was not asked for or the disk did not
+// say.
+type DiskSensors struct {
+	// Serial and Disk are the disk's, as Device has them.
+	Serial string
+	Disk   string
+	// Operation is what the disk is part way through, self_test or format say, and Done how far as a share of the whole. Operation is empty when
+	// it is part way through nothing.
+	Operation string
+	Done      float64
+	// Conditions is what the disk says of each power state: whether it has it, whether its timer for it is on, how long that is and how long
+	// it takes to come back. Transitions is how many times it has gone into each.
+	Conditions  []PowerCondition
+	Transitions []Count
+	Cycles      *Cycles
+	// Errors is the disk's own error counts, by what it was doing: read, write, verify, or other. Defects is how many bad blocks it has found
+	// since it was made, Failing whether it expects to fail, and Wear how much of a solid state disk's life is used, as a share.
+	Errors  []DiskError
+	Defects *uint64
+	Failing *bool
+	Wear    *float64
+	// Links is the error counts of the disk's own end of each of its links.
+	Links []DiskLink
+}
+
+// PowerCondition is what one disk says of one power state. Each is nil where the disk did not say.
+type PowerCondition struct {
+	State string
+	// Supported says the disk has the state, Enabled that its timer for it is on, Timer how long it waits with nothing to do before going into it
+	// and Recovery how long it takes to come back from it, both in seconds.
+	Supported *bool
+	Enabled   *bool
+	Timer     *float64
+	Recovery  *float64
+}
+
+// Count is one number a disk has counted, by what it counts.
+type Count struct {
+	Name  string
+	Value uint64
+}
+
+// Cycles is how many times a disk has started and stopped, and parked its heads and taken them up again, beside how many of each it was made for.
+// Each is nil where the disk does not say.
+type Cycles struct {
+	StartStop       *uint64
+	StartStopLimit  *uint64
+	LoadUnload      *uint64
+	LoadUnloadLimit *uint64
+}
+
+// DiskError is one of a disk's error counts: what it was doing, read, write, verify or other, and what is counted, uncorrected say. bytes is how
+// many bytes it did that with.
+type DiskError struct {
+	Operation string
+	Name      string
+	Value     uint64
+}
+
+// DiskLink is the error counts of one phy of a disk's own end of its links, by the port's number on the disk and the phy's.
+type DiskLink struct {
+	Port   int
+	Phy    int
+	Errors PhyErrors
 }
 
 // CardConnector is one of a card's own phys and the connector on the card it is wired to.
@@ -302,6 +449,29 @@ type EnclosureSensors struct {
 	Elements   []Element
 	// Lanes is which of its connectors each phy of its expanders is wired to, and empty for an enclosure that does not say.
 	Lanes []Lane
+	// Marks is what the enclosure says of each slot that the kernel does not pass on. Empty where they were not asked for.
+	Marks []SlotMarks
+	// Pages is the pages the enclosure has, by number, Help its own words on itself, Strings what its maker has it say, Nicknames the names it has
+	// been given, and Firmware the state of loading new firmware into it: each for it and every other enclosure it speaks for. Each is empty where
+	// they were not asked for or the enclosure does not say.
+	Pages     []int
+	Help      []Words
+	Strings   []Words
+	Nicknames []Words
+	Firmware  []Words
+}
+
+// SlotMarks is what an enclosure says of one slot beyond its status and its lights, each said to be so or not. Slot is the slot's number as Slot
+// has it.
+type SlotMarks struct {
+	Slot  string
+	Marks []Problem
+}
+
+// Words is one thing an enclosure says in words, for one of the enclosures it speaks for: 0 for itself.
+type Words struct {
+	Subenclosure int
+	Text         string
 }
 
 // Lane is one phy of an expander, and the connector of the enclosure it is wired to.

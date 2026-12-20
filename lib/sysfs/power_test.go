@@ -157,7 +157,7 @@ func TestWithNoLeaveToAskTheDisks(t *testing.T) {
 	if err != nil || got.Unread != nil || !got.Nothing() || len(d.asked) != 1 {
 		t.Fatalf("sensors: %v, %v unread, %+v, %d asked; want nothing read, nothing wrong and one disk tried", err, got.Unread, got.Power, len(d.asked))
 	}
-	if !strings.Contains(got.Unavailable, "the disks' power states") || !strings.Contains(got.Unavailable, "permission denied") {
+	if !strings.Contains(got.Unavailable, "the disks") || !strings.Contains(got.Unavailable, "permission denied") {
 		t.Errorf("unavailable = %q, want the disks named with why", got.Unavailable)
 	}
 }
@@ -173,7 +173,7 @@ func TestADiskThatWillNotSay(t *testing.T) {
 	if err != nil || got.Unread == nil || len(got.Power) != 1 || got.Power[0].State != "idle_c" {
 		t.Fatalf("sensors: %v, %v unread, %+v; want the one disk that answered and the other two said to be unread", err, got.Unread, got.Power)
 	}
-	if said := got.Unread.Error(); !strings.Contains(said, "the disk refused") || !strings.Contains(said, "no layout known") || !strings.Contains(said, "a disk's power state") {
+	if said := got.Unread.Error(); !strings.Contains(said, "the disk refused") || !strings.Contains(said, "no layout known") || !strings.Contains(said, "a disk: ") {
 		t.Errorf("unread = %q, want both disks' troubles", said)
 	}
 }

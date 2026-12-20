@@ -28,8 +28,14 @@ func connect(from source) (poll.Kernel, error) {
 	if !from.skip.Has(skip.CardSensors) {
 		ask.CardPage = devices.Dir(from.dev).CardPage
 	}
-	if !from.skip.Has(skip.DevicePower) {
+	if !from.skip.Has(skip.DevicePower) || !from.skip.Has(skip.DeviceProgress) {
 		ask.Sense = devices.Dir(from.dev).Sense
+	}
+	if from.skip.Any(skip.DiskPages) {
+		ask.Command = devices.Dir(from.dev).Command
+	}
+	if from.skip.Any(skip.ExpanderQuestions) {
+		ask.SMP = devices.Dir(from.dev).SMP
 	}
 
 	return sysfs.New(from.sysfs, ask).Skipping(from.skip), nil

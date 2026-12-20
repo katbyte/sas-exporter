@@ -107,3 +107,28 @@ func TestNewsInPlaceOfAnAnswer(t *testing.T) {
 		t.Error("a disk that said how it is would be asked again")
 	}
 }
+
+// A disk part way through something says what and how far, in either layout, and an answer that does not say gives nothing.
+func TestSomethingUnderWay(t *testing.T) {
+	t.Parallel()
+
+	selfTest := fixed(0x2, 0x04, 0x09)
+	selfTest[15], selfTest[16], selfTest[17] = 0x80, 0x40, 0x00
+	answer, err := sense.Parse(selfTest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if operation, done, ok := answer.Progress(); !ok || operation != sense.SelfTest || done != 0.25 {
+		t.Errorf("a disk a quarter through a self-test reads as %s %v (%t)", operation, done, ok)
+	}
+
+	if answer, err := sense.Parse([]byte{0x72, 0x02, 0x04, 0x04, 0, 0, 0, 8, 0x02, 0x06, 0, 0, 0x80, 0x80, 0x00, 0}); err != nil {
+		t.Fatal(err)
+	} else if operation, done, ok := answer.Progress(); !ok || operation != sense.Format || done != 0.5 {
+		t.Errorf("a disk half through a format, in the newer layout, reads as %s %v (%t)", operation, done, ok)
+	}
+
+	if awake, _ := sense.Parse(fixed(0x0, 0x00, 0x00)); func() bool { _, _, ok := awake.Progress(); return ok }() {
+		t.Error("a disk that is awake and doing nothing says it is part way through something")
+	}
+}

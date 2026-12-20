@@ -45,11 +45,13 @@ const (
 	codeLowPower = 0x5e
 )
 
-// Answer is what a disk said: the kind of answer, what it is about, and which of the things it could say about that.
+// Answer is what a disk said: the kind of answer, what it is about, and which of the things it could say about that. Specific is the three
+// bytes a disk may add to say more, how far through something it is among them.
 type Answer struct {
 	Key       byte
 	Code      byte
 	Qualifier byte
+	Specific  [3]byte
 }
 
 // Parse reads a disk's answer, in either of the two layouts a disk may send it in.
@@ -69,6 +71,9 @@ func Parse(sent []byte) (Answer, error) {
 		if len(sent) >= 14 {
 			a.Code, a.Qualifier = sent[12], sent[13]
 		}
+		if len(sent) >= 18 {
+			a.Specific = [3]byte(sent[15:18])
+		}
 
 		return a, nil
 	case 0x72, 0x73:
@@ -76,11 +81,25 @@ func Parse(sent []byte) (Answer, error) {
 			return Answer{}, fmt.Errorf("the disk sent %d bytes, too few to be an answer", len(sent))
 		}
 
-		return Answer{Key: sent[1] & 0x0f, Code: sent[2], Qualifier: sent[3]}, nil
+		return Answer{Key: sent[1] & 0x0f, Code: sent[2], Qualifier: sent[3], Specific: specific(sent)}, nil
 	}
 
 	return Answer{}, fmt.Errorf("the disk's answer starts %#02x, which is no layout known here", sent[0])
 }
+
+// specific is the three bytes that say more in an answer in the newer layout, which keeps them in a descriptor of their own after the first eight.
+func specific(sent []byte) [3]byte {
+	for at := 8; at+2 <= len(sent); at += 2 + int(sent[at+1]) {
+		if sent[at] == descriptorSpecific && at+7 <= len(sent) {
+			return [3]byte(sent[at+4 : at+7])
+		}
+	}
+
+	return [3]byte{}
+}
+
+// descriptorSpecific is the kind of descriptor the bytes that say more are in.
+const descriptorSpecific = 0x02
 
 // Again says the answer was news the disk had been waiting to give, a restart say, in place of how it is now: asked once more, it says that.
 func (a Answer) Again() bool {
@@ -126,6 +145,32 @@ func (a Answer) Power() (state, by string) {
 	}
 
 	return Other, ""
+}
+
+// The things a disk can be part way through, as the page's words.
+const (
+	Format    = "format"
+	SelfTest  = "self_test"
+	Sanitize  = "sanitize"
+	Operation = "operation"
+)
+
+// operations is what each answer about something under way says is under way, by its qualifier.
+var operations = map[byte]string{0x04: Format, 0x07: Operation, 0x09: SelfTest, 0x1b: Sanitize}
+
+// Progress is what the disk is part way through and how far, as a share of the whole, when the answer says. A disk says so while it formats,
+// tests or erases itself.
+func (a Answer) Progress() (operation string, done float64, ok bool) {
+	if a.Specific[0]&0x80 == 0 || (a.Key != keyNone && a.Key != keyNotReady) {
+		return "", 0, false
+	}
+
+	operation = Operation
+	if named, known := operations[a.Qualifier]; known && a.Code == codeNotReady {
+		operation = named
+	}
+
+	return operation, float64(uint16(a.Specific[1])<<8|uint16(a.Specific[2])) / 65536, true
 }
 
 // String is the answer as the standard's own tables list it, for a line in the log.

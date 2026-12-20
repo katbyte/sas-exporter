@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Extras, off unless turned on**: `--extra` (`SAS_EXPORTER_EXTRA`) names them, or `all`.
+- **Each disk's own errors, bad blocks, wear, cycles and power settings**, and errors at its end of each link. *Root*.
+- **Each expander's counts on every phy**, its recorded faults and its notices of change. *Root*.
+- **More of each card, disk and enclosure**: card link errors and other temperatures, disk size and caches, self-test progress, slot marks.
+
 ## 0.4.0 (2026-12-19)
 
 - **Each SAS disk's power state**, awake, idle, standby or stopped, as `sas_device_power_state`, read without waking it. *Root*.

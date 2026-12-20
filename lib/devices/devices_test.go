@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/katbyte/sas-exporter/lib/mpt"
@@ -77,5 +78,64 @@ func TestADeviceThatIsNotThere(t *testing.T) {
 	}
 	if _, err := dir.CardPage(t.Context(), cardDriver, 0, mpt.IOUnit7); !errors.Is(err, want) && !errors.Is(err, errors.ErrUnsupported) {
 		t.Errorf("a card with no device = %v, want %v", err, want)
+	}
+}
+
+// A device that says it cannot take the command is told from one that failed, and one that only had to try again gave a good answer.
+func TestARefusal(t *testing.T) {
+	t.Parallel()
+
+	// the answer a disk gives for why, in the older layout: the kind, then what it is about
+	why := func(key byte) []byte {
+		s := make([]byte, 18)
+		s[0], s[2], s[7], s[12] = 0x70, key, 10, 0x24
+
+		return s
+	}
+
+	noSuch := &RefusalError{Path: "/dev/sg7", Status: statusCheck, Driver: 0x08, Sense: why(keyIllegalRequest)}
+	if !errors.Is(noSuch, ErrNoSuch) || noSuch.recovered() || !strings.Contains(noSuch.Error(), "/dev/sg7") {
+		t.Errorf("a disk with no such page = %v, want it told as having none", noSuch)
+	}
+
+	failed := &RefusalError{Path: "/dev/sg7", Status: statusCheck, Sense: why(0x4)}
+	if errors.Is(failed, ErrNoSuch) || failed.recovered() {
+		t.Errorf("a disk that failed = %v, want it not taken for one with no such page", failed)
+	}
+
+	if again := (&RefusalError{Status: statusCheck, Sense: why(keyRecovered)}); !again.recovered() {
+		t.Error("a disk that had to try again was taken to have failed")
+	}
+	if lost := (&RefusalError{Status: statusCheck, Host: 0x01, Sense: why(keyRecovered)}); lost.recovered() {
+		t.Error("a command the card lost was taken for a good answer")
+	}
+	if silent := (&RefusalError{Status: statusCheck}); errors.Is(silent, ErrNoSuch) || silent.recovered() {
+		t.Error("a refusal that says nothing of why was read as saying something")
+	}
+}
+
+// Only commands and questions that read are let through, and each leaves room for an answer.
+func TestOnlyWhatReads(t *testing.T) {
+	t.Parallel()
+
+	for _, command := range [][]byte{{0x12, 1, 0x8a, 0, 252, 0}, {0x4d, 0, 0x4e}, {0x5a}, {0x37}, {0x03}, {0x1c}} {
+		if err := asking(command, 252); err != nil {
+			t.Errorf("% x was refused: %v", command, err)
+		}
+	}
+	for _, command := range [][]byte{nil, {0x2a}, {0x0a}, {0x35}, {0x55}, {0x1d}, {0x3b}} {
+		if err := asking(command, 252); err == nil {
+			t.Errorf("% x was let through", command)
+		}
+	}
+	if asking([]byte{0x4d}, 0) == nil || asking([]byte{0x4d}, 1<<20) == nil {
+		t.Error("a command with no room, or too much, for an answer was let through")
+	}
+
+	if err := askingExpander([]byte{0x40, 0x14, 0xff, 2}); err != nil {
+		t.Errorf("asking for a phy's events was refused: %v", err)
+	}
+	if askingExpander([]byte{0x40, 0x91, 0, 9}) == nil || askingExpander([]byte{0x40}) == nil {
+		t.Error("a question that changes a phy, or one cut off, was let through")
 	}
 }

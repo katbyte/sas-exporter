@@ -41,6 +41,7 @@ type FlagData struct {
 	Labels    string `mapstructure:"labels"`
 	Metrics   string `mapstructure:"metrics"`
 	Skip      string `mapstructure:"skip"`
+	Extra     string `mapstructure:"extra"`
 	CardNames string `mapstructure:"card-names"`
 	Intervals string `mapstructure:"intervals"`
 }
@@ -53,6 +54,7 @@ var envNames = map[string]string{
 	"labels":     "SAS_EXPORTER_LABELS",
 	"metrics":    "SAS_EXPORTER_METRICS",
 	"skip":       "SAS_EXPORTER_SKIP",
+	"extra":      "SAS_EXPORTER_EXTRA",
 	"card-names": "SAS_EXPORTER_CARD_NAMES",
 	"intervals":  "SAS_EXPORTER_INTERVALS",
 }
@@ -69,6 +71,7 @@ func configureFlags(root *cobra.Command) error {
 	pflags.String("labels", "", "labels to put on every reading, as name=value,name=value: hostname=nas say, when whatever scrapes the page does not add its own")
 	pflags.String("metrics", "", "the only parts to ask about, with a comma between, named as for --skip: every one unless set, and with each named what it is within and what is within it")
 	pflags.String("skip", "", "parts to leave off the page, and not ask for, with a comma between: poll (how the asking goes), cards, expanders, phys, phy-errors, link-changes, devices, device-power (each disk's power state, asked of the disk itself), enclosures, slots, card-sensors (all that is asked of a card itself), enclosure-sensors (all that is asked of an enclosure itself)")
+	pflags.String("extra", "", "extras to turn on, which are off unless named, with a comma between, or all: card-pcie-errors, card-temperature-limits, expander-phy-events, expander-self-config, expander-broadcasts, device-details, device-progress, device-power-settings, device-power-counts, device-cycles, device-errors, device-wear, device-links, enclosure-commands, slot-marks, enclosure-pages")
 	pflags.String("card-names", "", "names for the cards in place of the ones they go by, as card=name,card=name: 9500-16e=jbod say, where a card is named by what it goes by without one or by its SAS address")
 	pflags.String("intervals", "", "how often each part is asked about, as part=interval,part=interval: links (the cards, phys, error counts and disks, every 1m), enclosures (the slots, every 5m) and sensors (fans and temperatures, every 1m)")
 	pflags.String("config", "", "read settings from this file and no other, in place of ./.sas-exporter or ~/.sas-exporter (or export SAS_EXPORTER_CONFIG)")
@@ -176,11 +179,16 @@ func (f *FlagData) source() (source, error) {
 	return source{sysfs: f.Sysfs, dev: f.Dev, skip: parts}, nil
 }
 
-// skipped is the parts the settings leave out: those --metrics does not name, and those --skip does.
+// skipped is the parts the settings leave out, those --metrics does not name and those --skip does, and the extras --extra and --metrics turn on.
 func (f *FlagData) skipped() (skip.Set, error) {
 	parts, err := skip.AllBut(f.Metrics)
 	if err != nil {
 		return nil, fmt.Errorf("--metrics (%s): %w", envNames["metrics"], err)
+	}
+
+	on, err := skip.TurnOn(f.Extra)
+	if err != nil {
+		return nil, fmt.Errorf("--extra (%s): %w", envNames["extra"], err)
 	}
 
 	named, err := skip.Parse(f.Skip)
@@ -188,6 +196,7 @@ func (f *FlagData) skipped() (skip.Set, error) {
 		return nil, fmt.Errorf("--skip (%s): %w", envNames["skip"], err)
 	}
 
+	maps.Copy(parts, on)
 	maps.Copy(parts, named)
 
 	return parts, nil
@@ -260,8 +269,11 @@ func (f *FlagData) poller(connect connector) (*poll.Poller, error) {
 	}
 
 	clog.Log.Infof("reading the kernel's SAS cards under %s, links every %s, enclosures every %s and sensors every %s", f.Sysfs, every.Links, every.Enclosures, every.Sensors)
-	if len(from.skip) > 0 {
-		clog.Log.Infof("leaving out %s", from.skip)
+	if left := from.skip.String(); left != "" {
+		clog.Log.Infof("leaving out %s", left)
+	}
+	if on := from.skip.On(); on != "" {
+		clog.Log.Infof("also reading %s", on)
 	}
 
 	return p, nil

@@ -25,6 +25,9 @@ services:
     # device_cgroup_rules:
     #   - "c 21:* r"   # /dev/sg*, which enclosures and disks are asked through
     #   - "c 10:222 r" # /dev/mpt3ctl, which cards are asked through
+    #   - "c 247:* r"  # /dev/bsg, for the expander extras only: ls -l /dev/bsg shows its number
+    # cap_add:
+    #   - SYS_RAWIO    # for the expander extras only
     # volumes:
     #   - /dev:/host/dev:ro
     networks:
@@ -44,6 +47,7 @@ services:
       # - "SAS_EXPORTER_CARD_NAMES=9500-16e=jbod"   # a name of your choosing for a card, in place of its model
       # - "SAS_EXPORTER_METRICS=enclosures"        # the only parts to ask about: see docs/readings.md
       # - "SAS_EXPORTER_SKIP=phy-errors,slots"     # parts to leave out, which are then not asked for: see docs/readings.md
+      # - "SAS_EXPORTER_EXTRA=device-errors"       # extras to turn on, which are off unless named: see docs/readings.md
     logging:
       options:
         max-size: 100m

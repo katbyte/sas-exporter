@@ -74,6 +74,22 @@ func (d Dir) Sense(ctx context.Context, device string) ([]byte, error) {
 	return data[:filled], nil
 }
 
+// Command asks the SCSI device of that name one question that only reads, leaving room for an answer that long, and gives back the answer. Any
+// command that might change something is refused before anything is opened.
+func (d Dir) Command(ctx context.Context, device string, command []byte, room int) ([]byte, error) {
+	if err := asking(command, room); err != nil {
+		return nil, err
+	}
+
+	data := make([]byte, room)
+	filled, err := d.read(ctx, device, command, data)
+	if err != nil {
+		return nil, fmt.Errorf("command %#02x: %w", command[0], err)
+	}
+
+	return data[:filled], nil
+}
+
 // read sends one command that only reads to the device of that name, and says how much of data the answer filled.
 func (d Dir) read(ctx context.Context, device string, command, data []byte) (int, error) {
 	if err := ctx.Err(); err != nil {
@@ -102,7 +118,10 @@ func (d Dir) read(ctx context.Context, device string, command, data []byte) (int
 	}
 
 	if request.status != 0 || request.hostStatus != 0 || request.driverStatus&0x0f != 0 {
-		return 0, fmt.Errorf("%s refused: status %#02x, host %#02x, driver %#02x, sense % x", path, request.status, request.hostStatus, request.driverStatus, sense[:min(int(request.senseWritten), senseSize)])
+		refused := &RefusalError{Path: path, Status: request.status, Host: request.hostStatus, Driver: request.driverStatus, Sense: sense[:min(int(request.senseWritten), senseSize)]}
+		if !refused.recovered() {
+			return 0, refused
+		}
 	}
 
 	return max(len(data)-int(request.residual), 0), nil

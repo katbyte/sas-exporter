@@ -83,3 +83,48 @@ func TestANameThatIsNoPart(t *testing.T) {
 		t.Errorf("a list with fans in it = %v, want it refused, naming fans and the parts there are", err)
 	}
 }
+
+// An extra is left out until it is turned on, by --extra or by naming it in --metrics, and all turns on every one. Turning on a part that is on
+// already is refused, as it would do nothing.
+func TestTheExtras(t *testing.T) {
+	t.Parallel()
+
+	if !(skip.Set{}).Has(skip.DeviceErrors) || (skip.Set{}).On() != "" {
+		t.Error("an extra is on though nothing turned it on")
+	}
+
+	on, err := skip.TurnOn(" device-errors, Slot-Marks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if on.Has(skip.DeviceErrors) || on.Has(skip.SlotMarks) || !on.Has(skip.DeviceWear) || on.Has(skip.Devices) {
+		t.Errorf("turning on disk errors and slot marks gives %q", on.On())
+	}
+	if on.On() != "device-errors, slot-marks" || on.String() != "" {
+		t.Errorf("turning on disk errors and slot marks reads %q, leaving out %q", on.On(), on.String())
+	}
+
+	every, err := skip.TurnOn("all")
+	if err != nil || every.On() != skip.Everything().On() || every.Has(skip.EnclosurePages) {
+		t.Errorf("turning on all gives %q (%v)", every.On(), err)
+	}
+
+	if _, err := skip.TurnOn("devices"); err == nil || !strings.Contains(err.Error(), "device-errors") {
+		t.Errorf("turning on the disks = %v, want it refused, naming the extras", err)
+	}
+
+	// an extra is left out with what it is within
+	every[skip.Devices] = true
+	if !every.Has(skip.DeviceErrors) || every.Has(skip.SlotMarks) {
+		t.Errorf("leaving out the disks leaves on %q", every.On())
+	}
+
+	// naming an extra as the only part to ask about turns it on, and keeps what it is within
+	only, err := skip.AllBut("device-links")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if only.Has(skip.DeviceLinks) || only.Has(skip.Devices) || !only.Has(skip.DeviceErrors) || !only.Has(skip.Cards) {
+		t.Errorf("asking about the disks' links alone leaves out %q and turns on %q", only.String(), only.On())
+	}
+}

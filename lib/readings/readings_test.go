@@ -13,7 +13,9 @@ import (
 	"github.com/katbyte/go-kt/prometheus/poller"
 	"github.com/katbyte/sas-exporter/lib/poll"
 	"github.com/katbyte/sas-exporter/lib/readings"
+	"github.com/katbyte/sas-exporter/lib/scsi"
 	"github.com/katbyte/sas-exporter/lib/skip"
+	"github.com/katbyte/sas-exporter/lib/smp"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -40,7 +42,7 @@ func asked(links poll.Links) poll.Card {
 
 // internal is a card that has answered everything: four lanes to a backplane, with a few errors counted at the backplane's end of two of them; a disk
 // in slot 0 and one in slot 1 that the kernel says less of; an empty slot whose phy has no link; a phy that keeps no counts; and a shelf of four
-// slots, one of them failed with its fault light on and one being pointed out.
+// slots, one of them failed with its fault light on and one being pointed out. Every extra is turned on, and the first disk says all it can.
 func internal() poll.Card {
 	now := time.Now()
 
@@ -58,7 +60,7 @@ func internal() poll.Card {
 	}
 
 	devices := []poll.Device{
-		{SASAddress: "5000cca000000040", Address: "1:0:0:0", Serial: "Z0000030", Disk: "sdb", WWN: "5000cca000000041", Vendor: "WDC", Model: "WUH722020BL5204", Revision: "C54K", Expander: backplane, Phy: 0, Enclosure: shelf, Slot: "0", State: "running", Sent: pointer.To(uint64(20141104)), Completed: pointer.To(uint64(20141103)), Errors: pointer.To(uint64(5)), Timeouts: pointer.To(uint64(0)), QueueDepth: pointer.To(uint64(64)), Timeout: pointer.To(uint64(30))},
+		{SASAddress: "5000cca000000040", Address: "1:0:0:0", Serial: "Z0000030", Disk: "sdb", WWN: "5000cca000000041", Vendor: "WDC", Model: "WUH722020BL5204", Revision: "C54K", Expander: backplane, Phy: 0, Enclosure: shelf, Slot: "0", State: "running", Sent: pointer.To(uint64(20141104)), Completed: pointer.To(uint64(20141103)), Errors: pointer.To(uint64(5)), Timeouts: pointer.To(uint64(0)), QueueDepth: pointer.To(uint64(64)), Timeout: pointer.To(uint64(30)), Size: pointer.To(uint64(20000588955648)), RPM: pointer.To(uint64(7200)), LogicalBlock: pointer.To(uint64(512)), PhysicalBlock: pointer.To(uint64(4096)), WriteCache: new(true), ReadCache: new(true)},
 		{SASAddress: "5000c50000000050", Address: "1:0:1:0", Serial: "Z0000031", Disk: "sdc", Vendor: "ATA", Model: "ST4000NM0035", Revision: "SN04", Expander: backplane, Phy: 1, Enclosure: shelf, Slot: "1", State: "offline", Sent: pointer.To(uint64(9000)), Completed: pointer.To(uint64(8990)), Errors: pointer.To(uint64(240)), Timeouts: pointer.To(uint64(7))},
 	}
 
@@ -68,13 +70,13 @@ func internal() poll.Card {
 		Name:    "host1",
 		Called:  "9500-16i",
 		Present: true,
-		HBA:     answered(poll.HBA{Name: "host1", SASAddress: "500062b000000001", Model: "HBA 9500-16i", Firmware: "32.00.00.00", BIOS: "09.27.00.00", Driver: "mpt3sas", DriverVersion: "48.100.00.00", Running: true, Resets: pointer.To(uint64(2)), Slot: &poll.PCIeLink{Speed: 8, MaximumSpeed: 16, Width: 4, MaximumWidth: 8}, Serial: "C000000001", Assembly: "03-50134-00001", Chip: "SAS3816", NVData: "2001000bh", NVDataDefault: "2001000ah", MPI: "206.3d", InFlight: pointer.To(uint64(37)), Queue: pointer.To(uint64(4336))}),
+		HBA:     answered(poll.HBA{Name: "host1", SASAddress: "500062b000000001", Model: "HBA 9500-16i", Firmware: "32.00.00.00", BIOS: "09.27.00.00", Driver: "mpt3sas", DriverVersion: "48.100.00.00", Running: true, Resets: pointer.To(uint64(2)), Slot: &poll.PCIeLink{Speed: 8, MaximumSpeed: 16, Width: 4, MaximumWidth: 8}, Serial: "C000000001", Assembly: "03-50134-00001", Chip: "SAS3816", NVData: "2001000bh", NVDataDefault: "2001000ah", MPI: "206.3d", InFlight: pointer.To(uint64(37)), Queue: pointer.To(uint64(4336)), PCIeErrors: []poll.PCIeError{{Severity: "correctable", Name: "RxErr", Count: 2}, {Severity: "correctable", Name: "BadTLP"}, {Severity: "fatal", Name: "Undefined"}}}),
 		Links: answered(poll.Links{
 			Expanders: []poll.Expander{{Name: backplane, SASAddress: "5003048000000002", Vendor: "SMC", Product: "SC846-P", Revision: "100b", ChipVendor: "LSI", Chip: "562", ChipRevision: "3"}},
 			Phys:      phys,
 			Devices:   devices,
 		}),
-		Enclosures: answered([]poll.Enclosure{{Name: shelf, ID: "5003048000000002", Vendor: "SMC", Product: "SC846-P", Revision: "100b", Expander: backplane, VendorSpecific: "x40-66.16.11.0", Slots: slots}}),
+		Enclosures: answered([]poll.Enclosure{{Name: shelf, ID: "5003048000000002", Vendor: "SMC", Product: "SC846-P", Revision: "100b", Expander: backplane, VendorSpecific: "x40-66.16.11.0", Slots: slots, Commands: &poll.Commands{Sent: pointer.To(uint64(1200)), Completed: pointer.To(uint64(1200)), Errors: pointer.To(uint64(3)), Timeouts: pointer.To(uint64(0))}}}),
 		Sensors: answered(poll.Sensors{
 			Temperatures:    []poll.Temperature{{Sensor: poll.SensorChip, Celsius: 53}, {Sensor: poll.SensorBoard, Celsius: 41}},
 			Speed:           0.5,
@@ -83,12 +85,48 @@ func internal() poll.Card {
 			Changes:         []poll.LinkChanges{{Phy: 0, Count: 0}, {Phy: 1, Count: 2}, {Expander: backplane, Phy: 12, Count: 5}},
 			ExpanderChanges: []poll.ExpanderChanges{{Expander: backplane, Count: 41}},
 			Power:           []poll.DevicePower{{Serial: "Z0000030", Disk: "sdb", State: "active"}, {Serial: "Z0000031", Disk: "sdc", State: "idle_c", By: "timer"}},
-			Enclosures:      []poll.EnclosureSensors{{Name: shelf, Conditions: poll.Conditions{Critical: true}, Elements: elements(), Lanes: []poll.Lane{{Expander: backplane, Phy: 12, Connector: "ConnectorA"}, {Expander: backplane, Phy: 13, Connector: "ConnectorA"}, {Expander: backplane, Phy: 0, Connector: "Drive Connector 00"}}}},
+			Enclosures:      []poll.EnclosureSensors{shelfSensors()},
+			CardReadings:    []poll.SensorReading{{Sensor: 0, Celsius: 44}},
+			CardLimits:      []poll.TemperatureLimit{{Sensor: 0, Number: 0, Celsius: 90}, {Sensor: 0, Number: 1, Celsius: 105}},
+			PhyEvents:       []poll.PhyEvent{{Expander: backplane, Phy: 12, Name: "invalid_dword", Kind: smp.Counted, Value: 13}, {Expander: backplane, Phy: 12, Name: "blocked_pathways", Kind: smp.PeakCount, Value: 2}, {Expander: backplane, Phy: 12, Name: "connection", Kind: smp.PeakSeconds, Value: 0.004}},
+			SelfConfig:      []poll.SelfConfig{{Expander: backplane, Recorded: 1, Latest: "lost_dword_sync"}},
+			Broadcasts:      []poll.Broadcast{{Expander: backplane, Kind: "change", Phy: -1, Count: 5}, {Expander: backplane, Kind: "ses", Phy: 40, Reason: 1, Count: 1}},
+			Disks:           []poll.DiskSensors{disk()},
 		}),
 
 		LinksRound:      poll.RoundState{Ran: true, OK: true, Took: 750 * time.Millisecond, LastSuccess: now},
 		EnclosuresRound: poll.RoundState{Ran: true, OK: true, Took: 3 * time.Second, LastSuccess: now.Add(-time.Minute), Failures: 2},
 		SensorsRound:    poll.RoundState{Ran: true, OK: true, Took: 120 * time.Millisecond, LastSuccess: now},
+	}
+}
+
+// shelfSensors is what the made-up shelf says of itself when asked: its condition, the things in it, where its lanes go, what it marks its slots
+// with and its other pages.
+func shelfSensors() poll.EnclosureSensors {
+	return poll.EnclosureSensors{
+		Name: shelf, Conditions: poll.Conditions{Critical: true}, Elements: elements(),
+		Lanes:     []poll.Lane{{Expander: backplane, Phy: 12, Connector: "ConnectorA"}, {Expander: backplane, Phy: 13, Connector: "ConnectorA"}, {Expander: backplane, Phy: 0, Connector: "Drive Connector 00"}},
+		Marks:     []poll.SlotMarks{{Slot: "1", Marks: []poll.Problem{{Name: "predicted_failure", Set: true}, {Name: "do_not_remove"}}}},
+		Pages:     []int{0x00, 0x01, 0x02, 0x03, 0x07, 0x0a, 0x0e, 0x0f},
+		Help:      []poll.Words{{Text: "SC846 backplane"}},
+		Nicknames: []poll.Words{{Text: "front"}},
+		Firmware:  []poll.Words{{Text: "none"}},
+	}
+}
+
+// disk is what the made-up card's first disk says of itself: half through a self-test, its power settings and how often it has used them, its
+// cycles, its errors and bad blocks, how worn it is, and its end of its link.
+func disk() poll.DiskSensors {
+	return poll.DiskSensors{
+		Serial: "Z0000030", Disk: "sdb", Operation: "self_test", Done: 0.5,
+		Conditions:  []poll.PowerCondition{{State: "idle", Supported: new(true), Enabled: new(true), Timer: pointer.To(30.0), Recovery: pointer.To(0.1)}, {State: "standby", Supported: new(true), Enabled: new(false), Timer: pointer.To(900.0), Recovery: pointer.To(20.0)}},
+		Transitions: []poll.Count{{Name: "active", Value: 40}, {Name: "idle", Value: 39}},
+		Cycles:      &poll.Cycles{StartStop: pointer.To(uint64(12)), StartStopLimit: pointer.To(uint64(50000)), LoadUnload: pointer.To(uint64(300)), LoadUnloadLimit: pointer.To(uint64(600000))},
+		Errors:      []poll.DiskError{{Operation: "read", Name: "corrected_at_once", Value: 1000}, {Operation: "read", Name: "uncorrected"}, {Operation: "read", Name: scsi.Bytes, Value: 1 << 40}},
+		Defects:     pointer.To(uint64(2)),
+		Failing:     new(false),
+		Wear:        pointer.To(0.03),
+		Links:       []poll.DiskLink{{Port: 1, Phy: 0, Errors: poll.PhyErrors{InvalidDwords: 6}}},
 	}
 }
 
@@ -421,7 +459,7 @@ func TestACardsOwnLinkToTheMachine(t *testing.T) {
 	}
 
 	card.HBA.Value.Slot = nil
-	if has(write(t, card), "sas_card_pcie") {
+	if got := write(t, card); has(got, "sas_card_pcie_link") || has(got, "sas_card_pcie_maximum") {
 		t.Error("a card the kernel says nothing of the kind about has a link on the page")
 	}
 }

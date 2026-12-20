@@ -21,10 +21,11 @@ set -u
 sys="${1:-/sys}"
 
 # the files that are opened, by name: the ones sas-exporter reads and no others
-read_names=' board_name version_fw version_bios host_sas_address ioc_reset_count state proc_name unique_id phy_identifier negotiated_linkrate maximum_linkrate sas_address invalid_dword_count running_disparity_error_count loss_of_dword_sync_count phy_reset_problem_count vendor_id product_id product_rev vendor model rev type wwid iorequest_cnt iodone_cnt ioerr_cnt iotmo_cnt id status fault locate slot host_busy can_queue board_tracer board_assembly version_product version_nvdata_persistent version_nvdata_default version_mpi minimum_linkrate maximum_linkrate_hw minimum_linkrate_hw component_vendor_id component_id component_revision_id queue_depth timeout power_status target_port_protocols '
-hex_names=' vpd_pg80 inquiry '
-# the card's own link to the machine, which the kernel keeps beside the card
+read_names=' board_name version_fw version_bios host_sas_address ioc_reset_count state proc_name unique_id phy_identifier negotiated_linkrate maximum_linkrate sas_address invalid_dword_count running_disparity_error_count loss_of_dword_sync_count phy_reset_problem_count vendor_id product_id product_rev vendor model rev type wwid iorequest_cnt iodone_cnt ioerr_cnt iotmo_cnt id status fault locate slot host_busy can_queue board_tracer board_assembly version_product version_nvdata_persistent version_nvdata_default version_mpi minimum_linkrate maximum_linkrate_hw minimum_linkrate_hw component_vendor_id component_id component_revision_id queue_depth timeout power_status target_port_protocols size logical_block_size physical_block_size cache_type '
+hex_names=' vpd_pg80 vpd_pgb1 inquiry aer_dev_correctable aer_dev_nonfatal aer_dev_fatal '
+# the card's own link to the machine, which the kernel keeps beside the card, and the errors on it, a line for each kind
 slot_names=' current_link_speed current_link_width max_link_speed max_link_width '
+slot_errors=' aer_dev_correctable aer_dev_nonfatal aer_dev_fatal '
 
 # entry writes the line for one path: what it is, and what it holds when it is a file sas-exporter reads.
 entry() {
@@ -83,6 +84,9 @@ for class in "$sys"/class/sas_host/host*; do
 	for name in $slot_names; do
 		[ -e "${root%/*}/$name" ] && entry "${root%/*}/$name" "$slot_names"
 	done
+	for name in $slot_errors; do
+		[ -e "${root%/*}/$name" ] && entry "${root%/*}/$name" ''
+	done
 
 	# the driver's version is kept apart from the card
 	if driver=$(head -n 1 "$root/scsi_host/$host/proc_name" 2>/dev/null) && [ -e "$sys/module/$driver/version" ]; then
@@ -91,6 +95,11 @@ for class in "$sys"/class/sas_host/host*; do
 
 	# never gone into: nothing sas-exporter reads is under these, and a disk's own directory is named and left there
 	find "$root" \( -name power -o -name subsystem -o -name driver -o -name firmware_node -o -name bsg -o -name scsi_generic -o -name scsi_disk -o -name sas_end_device -o -name sas_port \) -prune -o \( -path '*/block/*' -prune -print \) -o -print | while IFS= read -r path; do
+		entry "$path" "$read_names"
+	done
+
+	# a disk's size and blocks, and its caches, are under the directories left out above
+	find "$root" \( -name power -o -name subsystem -o -name holders -o -name slaves \) -prune -o \( -path '*/block/*/size' -o -path '*/block/*/queue/logical_block_size' -o -path '*/block/*/queue/physical_block_size' -o -path '*/scsi_disk/*/cache_type' \) -print | while IFS= read -r path; do
 		entry "$path" "$read_names"
 	done
 done

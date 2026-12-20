@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -97,7 +98,7 @@ func TestWhatACardSaysOfItself(t *testing.T) {
 		t.Errorf("the card's own link to the machine = %+v, want eight lanes at 16 gigatransfers a second", got.Slot)
 	}
 	got.Resets, got.Slot, got.InFlight, got.Queue = nil, nil, nil, nil
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("the first card = %+v, want %+v", got, want)
 	}
 
@@ -126,7 +127,7 @@ func TestACardWhoseDriverSaysLittle(t *testing.T) {
 	if err != nil || len(hbas) != 1 {
 		t.Fatalf("cards = %+v (%v), want one", hbas, err)
 	}
-	if want := (poll.HBA{Name: card, SASAddress: "5000000000000001", Running: true}); hbas[0] != want {
+	if want := (poll.HBA{Name: card, SASAddress: "5000000000000001", Running: true}); !reflect.DeepEqual(hbas[0], want) {
 		t.Errorf("the card = %+v, want %+v", hbas[0], want)
 	}
 

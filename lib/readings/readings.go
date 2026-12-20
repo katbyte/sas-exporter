@@ -2,13 +2,16 @@
 package readings
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/katbyte/go-kt/pointer"
 	"github.com/katbyte/go-kt/prometheus/metrics"
 	"github.com/katbyte/sas-exporter/lib/mpt"
 	"github.com/katbyte/sas-exporter/lib/poll"
+	"github.com/katbyte/sas-exporter/lib/scsi"
 	"github.com/katbyte/sas-exporter/lib/skip"
+	"github.com/katbyte/sas-exporter/lib/smp"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -129,6 +132,60 @@ var (
 	supplyProblem      = reading("enclosure_power_supply_problem", "Whether a power supply is in that particular trouble (1) or not (0): ac_fail, dc_fail, dc_overvoltage, dc_undervoltage, dc_overcurrent, overtemperature_fail, temperature_warning or off.", enclosureLabel, elementLabel, "problem")
 )
 
+// The extras, each on the page only when turned on.
+var (
+	cardPCIeErrors        = reading("card_pcie_errors_total", "Errors the card has counted on its own link to the machine since the machine started, by how bad the kernel files them, correctable, nonfatal or fatal, and the kernel's name for each. Correctable ones that keep growing are a slot or a riser going bad.", "severity", "error")
+	cardSensorTemperature = reading("card_sensor_temperature_celsius", "What each of the card's other temperature sensors reads, by the sensor's number, for a card that has any.", "sensor")
+	cardSensorLimit       = reading("card_sensor_temperature_limit_celsius", "A temperature the card warns at for one of its other sensors, by the sensor's number and the limit's.", "sensor", "limit")
+
+	expanderPhyEvents      = reading("expander_phy_events_total", "Everything the expander counts on one of its phys since the phy was last reset, by what is counted, as the expander names it: invalid_dword, received_error, sent_ssp_frame and so on.", expanderLabel, phyLabel, "event")
+	expanderPhyPeak        = reading("expander_phy_event_peak", "The most of something the expander has seen at once on one of its phys, blocked_pathways say, since the phy was last reset.", expanderLabel, phyLabel, "event")
+	expanderPhyPeakSeconds = reading("expander_phy_event_peak_seconds", "The longest something has taken on one of the expander's phys since the phy was last reset, in seconds: a wait to be let send, or a connection.", expanderLabel, phyLabel, "event")
+	expanderFaults         = reading("expander_self_config_faults", "How many faults the expander holds from finding what is wired to it.", expanderLabel)
+	expanderLatestFault    = reading("expander_self_config_latest_fault", "Always 1, with the latest fault the expander recorded in finding what is wired to it: lost_dword_sync, open_timeout and the like.", expanderLabel, "fault")
+	expanderBroadcasts     = reading("expander_broadcasts_total", "Notices of change the expander has sent, by kind, change, ses, expander, asynchronous_event or zone_activate, the phy they came from, empty for none in particular, and the reason the expander gives. The expander keeps sixteen bits of each.", expanderLabel, "kind", phyLabel, "reason")
+
+	deviceSize          = reading("device_size_bytes", "How many bytes the disk holds.", serialLabel, diskLabel)
+	deviceRPM           = reading("device_rotation_rpm", "How fast the disk's platters turn, in turns a minute: 0 for a disk with none.", serialLabel, diskLabel)
+	deviceLogicalBlock  = reading("device_logical_block_bytes", "The size of the blocks the disk is addressed in.", serialLabel, diskLabel)
+	devicePhysicalBlock = reading("device_physical_block_bytes", "The size of the blocks the disk writes at once: bigger than the logical ones means a write of less is read and written again.", serialLabel, diskLabel)
+	deviceWriteCache    = reading("device_write_cache_enabled", "Whether the disk's write cache is on (1) or not (0).", serialLabel, diskLabel)
+	deviceReadCache     = reading("device_read_cache_enabled", "Whether the disk's read cache is on (1) or not (0).", serialLabel, diskLabel)
+
+	deviceProgress = reading("device_operation_progress_ratio", "How far the disk is through something it is doing, as a share: self_test, format, sanitize, or operation for anything else. Not there when it is doing nothing.", serialLabel, diskLabel, "operation")
+
+	deviceConditionSupported = reading("device_power_condition_supported", "Whether the disk has the power state (1) or not (0): idle, idle_b, idle_c, standby_y, standby or stopped.", serialLabel, diskLabel, "state")
+	deviceConditionEnabled   = reading("device_power_condition_enabled", "Whether the disk's timer for the power state is on (1) or not (0).", serialLabel, diskLabel, "state")
+	deviceConditionTimer     = reading("device_power_condition_timer_seconds", "How long the disk waits with nothing to do before going into the power state.", serialLabel, diskLabel, "state")
+	deviceConditionRecovery  = reading("device_power_condition_recovery_seconds", "How long the disk says it takes to come back from the power state.", serialLabel, diskLabel, "state")
+	devicePowerTransitions   = reading("device_power_transitions_total", "How many times the disk has gone into the power state since it was made: active, idle, idle_b, idle_c, standby or standby_y.", serialLabel, diskLabel, "state")
+
+	deviceStartStop       = reading("device_start_stop_cycles_total", "How many times the disk has started and stopped its platters since it was made.", serialLabel, diskLabel)
+	deviceStartStopLimit  = reading("device_start_stop_cycles_limit", "How many times the disk was made to start and stop its platters.", serialLabel, diskLabel)
+	deviceLoadUnload      = reading("device_load_unload_cycles_total", "How many times the disk has parked its heads and taken them up again since it was made.", serialLabel, diskLabel)
+	deviceLoadUnloadLimit = reading("device_load_unload_cycles_limit", "How many times the disk was made to park its heads.", serialLabel, diskLabel)
+
+	deviceOwnErrors = reading("device_errors_total", "The disk's own count of errors, by what it was doing, read, write, verify or other, and how each went: corrected_at_once, corrected_with_delay, repeated, corrected, correction_runs or uncorrected. Uncorrected is data the disk could not give back.", serialLabel, diskLabel, "operation", "error")
+	deviceBytes     = reading("device_bytes_total", "How many bytes the disk has read, written or verified, as it counts beside its errors.", serialLabel, diskLabel, "operation")
+	deviceDefects   = reading("device_grown_defects", "How many bad blocks the disk has found and set aside since it was made. One that keeps growing is a disk going bad.", serialLabel, diskLabel)
+	deviceFailing   = reading("device_predicted_failure", "Whether the disk expects to fail (1) or not (0).", serialLabel, diskLabel)
+	deviceWear      = reading("device_wear_ratio", "How much of a solid state disk's life is used, as a share: 1 is all it was made for.", serialLabel, diskLabel)
+	deviceLinkErrs  = reading("device_link_errors_total", "Errors the disk's own end of a link has counted, by the port and phy on the disk and kind, as for phy_errors_total. A link with errors at one end only points at that end.", serialLabel, diskLabel, "port", phyLabel, "error")
+
+	enclosureSent      = reading("enclosure_commands_total", "Commands the kernel has sent the enclosure's own processor since it appeared.", enclosureLabel)
+	enclosureCompleted = reading("enclosure_commands_completed_total", "Commands the enclosure's processor has answered since it appeared.", enclosureLabel)
+	enclosureErrors    = reading("enclosure_command_errors_total", "Commands the enclosure's processor answered with anything but success since it appeared.", enclosureLabel)
+	enclosureTimeouts  = reading("enclosure_command_timeouts_total", "Commands the enclosure's processor never answered since it appeared.", enclosureLabel)
+
+	slotMark = reading("enclosure_slot_mark", "Whether the enclosure says that of the slot (1) or not (0): predicted_failure, disabled, swapped, do_not_remove, ready_to_insert, remove, fault_sensed, fault_requested, device_off, bypassed, and for a slot in an array ok, hot_spare, rebuilding and the like.", enclosureLabel, slotLabel, "mark")
+
+	enclosurePage     = reading("enclosure_page_info", "Always 1 for each page the enclosure has, by its number.", enclosureLabel, "page")
+	enclosureHelp     = reading("enclosure_help_info", "Always 1, with the enclosure's own words on itself, for it and each enclosure it speaks for.", enclosureLabel, "subenclosure", "text")
+	enclosureString   = reading("enclosure_string_info", "Always 1, with what its maker has the enclosure say, for it and each enclosure it speaks for.", enclosureLabel, "subenclosure", "text")
+	enclosureNickname = reading("enclosure_nickname_info", "Always 1, with the name the enclosure has been given, for it and each enclosure it speaks for.", enclosureLabel, "subenclosure", "nickname")
+	enclosureFirmware = reading("enclosure_firmware_status", "Always 1, with the state of loading new firmware into the enclosure, for it and each enclosure it speaks for: none for nothing under way.", enclosureLabel, "subenclosure", "status")
+)
+
 // Source is where the cards' state comes from: the poller, or a test's own.
 type Source interface {
 	State() poll.State
@@ -207,6 +264,11 @@ func (w writer) card(card *poll.Card) {
 	}
 	if hba.Queue != nil {
 		w.Gauge(cardQueue, pointer.From(hba.Queue))
+	}
+	for _, e := range hba.PCIeErrors {
+		if w.First("pcie", e.Severity, e.Name) {
+			w.Total(cardPCIeErrors, e.Count, e.Severity, e.Name)
+		}
 	}
 
 	if hba.Slot == nil {
@@ -311,6 +373,17 @@ func (w writer) device(device *poll.Device) {
 	if device.Timeout != nil {
 		w.Gauge(deviceTimeout, pointer.From(device.Timeout), device.Serial, device.Disk)
 	}
+
+	for d, value := range map[*prometheus.Desc]*uint64{deviceSize: device.Size, deviceRPM: device.RPM, deviceLogicalBlock: device.LogicalBlock, devicePhysicalBlock: device.PhysicalBlock} {
+		if value != nil {
+			w.Gauge(d, pointer.From(value), device.Serial, device.Disk)
+		}
+	}
+	for d, on := range map[*prometheus.Desc]*bool{deviceWriteCache: device.WriteCache, deviceReadCache: device.ReadCache} {
+		if on != nil {
+			w.Flag(d, pointer.From(on), device.Serial, device.Disk)
+		}
+	}
 }
 
 // enclosures is each enclosure on the card and what it says of its slots.
@@ -325,6 +398,13 @@ func (w writer) enclosures(card *poll.Card) {
 		}
 
 		w.Gauge(enclosureInfo, 1, e.Name, e.Vendor, e.Product, e.Revision, e.ID, e.Expander, e.VendorSpecific)
+		if c := e.Commands; c != nil {
+			for d, value := range map[*prometheus.Desc]*uint64{enclosureSent: c.Sent, enclosureCompleted: c.Completed, enclosureErrors: c.Errors, enclosureTimeouts: c.Timeouts} {
+				if value != nil {
+					w.Total(d, pointer.From(value), e.Name)
+				}
+			}
+		}
 		if w.skip.Has(skip.Slots) {
 			continue
 		}
@@ -364,6 +444,119 @@ func (w writer) sensors(card *poll.Card) {
 			w.Gauge(devicePower, 1, p.Serial, p.Disk, p.State, p.By)
 		}
 	}
+
+	w.expanderEvents(&sensors)
+	for i := range sensors.Disks {
+		if w.First("disk sensors", sensors.Disks[i].Serial, sensors.Disks[i].Disk) {
+			w.disk(&sensors.Disks[i])
+		}
+	}
+}
+
+// expanderEvents is what each expander says of itself when asked: what it counts on each phy, the faults it has recorded and the notices it has
+// sent.
+func (w writer) expanderEvents(sensors *poll.Sensors) {
+	for _, e := range sensors.PhyEvents {
+		number := strconv.Itoa(e.Phy)
+		if !w.First("phy event", e.Expander, number, e.Name) {
+			continue
+		}
+
+		switch e.Kind {
+		case smp.PeakCount:
+			w.Gauge(expanderPhyPeak, e.Value, e.Expander, number, e.Name)
+		case smp.PeakSeconds:
+			w.Gauge(expanderPhyPeakSeconds, e.Value, e.Expander, number, e.Name)
+		default:
+			w.Total(expanderPhyEvents, e.Value, e.Expander, number, e.Name)
+		}
+	}
+
+	for _, f := range sensors.SelfConfig {
+		if !w.First("faults", f.Expander) {
+			continue
+		}
+
+		w.Gauge(expanderFaults, f.Recorded, f.Expander)
+		if f.Latest != "" {
+			w.Gauge(expanderLatestFault, 1, f.Expander, f.Latest)
+		}
+	}
+
+	for _, b := range sensors.Broadcasts {
+		phy := ""
+		if b.Phy >= 0 {
+			phy = strconv.Itoa(b.Phy)
+		}
+
+		reason := strconv.Itoa(b.Reason)
+		if w.First("broadcasts", b.Expander, b.Kind, phy, reason) {
+			w.Total(expanderBroadcasts, b.Count, b.Expander, b.Kind, phy, reason)
+		}
+	}
+}
+
+// disk is what one disk says of itself beyond its power state.
+func (w writer) disk(d *poll.DiskSensors) {
+	if d.Operation != "" {
+		w.Gauge(deviceProgress, d.Done, d.Serial, d.Disk, d.Operation)
+	}
+
+	for _, c := range d.Conditions {
+		for desc, on := range map[*prometheus.Desc]*bool{deviceConditionSupported: c.Supported, deviceConditionEnabled: c.Enabled} {
+			if on != nil {
+				w.Flag(desc, pointer.From(on), d.Serial, d.Disk, c.State)
+			}
+		}
+		for desc, seconds := range map[*prometheus.Desc]*float64{deviceConditionTimer: c.Timer, deviceConditionRecovery: c.Recovery} {
+			if seconds != nil {
+				w.Gauge(desc, pointer.From(seconds), d.Serial, d.Disk, c.State)
+			}
+		}
+	}
+	for _, c := range d.Transitions {
+		w.Total(devicePowerTransitions, c.Value, d.Serial, d.Disk, c.Name)
+	}
+
+	if c := d.Cycles; c != nil {
+		for desc, value := range map[*prometheus.Desc]*uint64{deviceStartStop: c.StartStop, deviceLoadUnload: c.LoadUnload} {
+			if value != nil {
+				w.Total(desc, pointer.From(value), d.Serial, d.Disk)
+			}
+		}
+		for desc, value := range map[*prometheus.Desc]*uint64{deviceStartStopLimit: c.StartStopLimit, deviceLoadUnloadLimit: c.LoadUnloadLimit} {
+			if value != nil {
+				w.Gauge(desc, pointer.From(value), d.Serial, d.Disk)
+			}
+		}
+	}
+
+	for _, e := range d.Errors {
+		if e.Name == scsi.Bytes {
+			w.Total(deviceBytes, e.Value, d.Serial, d.Disk, e.Operation)
+
+			continue
+		}
+
+		w.Total(deviceOwnErrors, e.Value, d.Serial, d.Disk, e.Operation, e.Name)
+	}
+	if d.Defects != nil {
+		w.Gauge(deviceDefects, pointer.From(d.Defects), d.Serial, d.Disk)
+	}
+	if d.Failing != nil {
+		w.Flag(deviceFailing, pointer.From(d.Failing), d.Serial, d.Disk)
+	}
+	if d.Wear != nil {
+		w.Gauge(deviceWear, pointer.From(d.Wear), d.Serial, d.Disk)
+	}
+
+	for _, l := range d.Links {
+		port, phy := strconv.Itoa(l.Port), strconv.Itoa(l.Phy)
+		w.Total(deviceLinkErrs, l.Errors.InvalidDwords, d.Serial, d.Disk, port, phy, invalidDword)
+		w.Total(deviceLinkErrs, l.Errors.RunningDisparity, d.Serial, d.Disk, port, phy, runningDisparity)
+		w.Total(deviceLinkErrs, l.Errors.LossOfDwordSync, d.Serial, d.Disk, port, phy, lossOfDwordSync)
+		w.Total(deviceLinkErrs, l.Errors.ResetProblems, d.Serial, d.Disk, port, phy, phyResetProblem)
+	}
 }
 
 // cardSensors is what the card measures and says of itself when asked: its temperature, speed and power, which connector each of its phys is
@@ -379,6 +572,17 @@ func (w writer) cardSensors(sensors *poll.Sensors) {
 	}
 	if sensors.PowerMode != "" {
 		w.States(cardPowerMode, mpt.PowerModes, sensors.PowerMode)
+	}
+
+	for _, r := range sensors.CardReadings {
+		if number := strconv.Itoa(r.Sensor); w.First("card sensor", number) {
+			w.Gauge(cardSensorTemperature, r.Celsius, number)
+		}
+	}
+	for _, l := range sensors.CardLimits {
+		if sensor, limit := strconv.Itoa(l.Sensor), strconv.Itoa(l.Number); w.First("card limit", sensor, limit) {
+			w.Gauge(cardSensorLimit, l.Celsius, sensor, limit)
+		}
 	}
 
 	for _, c := range sensors.Connectors {
@@ -425,6 +629,30 @@ func (w writer) enclosureSensors(sensors *poll.Sensors) {
 			if !w.skip.Has(skip.Phys) && w.First("lane", lane.Expander, number) {
 				w.Gauge(phyConnector, 1, lane.Expander, number, e.Name, lane.Connector)
 			}
+		}
+
+		w.enclosureExtras(e)
+	}
+}
+
+// enclosureExtras is what an enclosure says of its slots beyond their status and lights, and its pages of words on itself.
+func (w writer) enclosureExtras(e *poll.EnclosureSensors) {
+	for _, slot := range e.Marks {
+		if !w.First("marks", e.Name, slot.Slot) {
+			continue
+		}
+
+		for _, m := range slot.Marks {
+			w.Flag(slotMark, m.Set, e.Name, slot.Slot, m.Name)
+		}
+	}
+
+	for _, page := range e.Pages {
+		w.Gauge(enclosurePage, 1, e.Name, fmt.Sprintf("%#02x", page))
+	}
+	for d, said := range map[*prometheus.Desc][]poll.Words{enclosureHelp: e.Help, enclosureString: e.Strings, enclosureNickname: e.Nicknames, enclosureFirmware: e.Firmware} {
+		for _, words := range said {
+			w.Gauge(d, 1, e.Name, strconv.Itoa(words.Subenclosure), words.Text)
 		}
 	}
 }

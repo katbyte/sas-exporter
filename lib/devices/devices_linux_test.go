@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/katbyte/sas-exporter/lib/mpt"
+	"github.com/katbyte/sas-exporter/lib/scsi"
+	"github.com/katbyte/sas-exporter/lib/smp"
 )
 
 // file is a file of that name in a directory of the test's own, standing where a device would.
@@ -46,6 +48,22 @@ func TestAskingAFileThatIsNoDevice(t *testing.T) {
 	}
 	if got, err := file(t, cardDevice, 0o600).CardPage(t.Context(), cardDriver, 0, mpt.IOUnit7); got != nil || !noDevice(err) || !strings.Contains(err.Error(), cardDevice) {
 		t.Errorf("a card's page asked of a plain file = % x (%v), want the kernel saying it is no such device, and the file named", got, err)
+	}
+
+	logs, room := scsi.Log(scsi.LogCycles)
+	if _, err := file(t, "sg7", 0o600).Command(t.Context(), "sg7", logs, room); !noDevice(err) || !strings.Contains(err.Error(), "sg7") {
+		t.Errorf("a disk asked for a page through a plain file = %v, want the kernel saying it is no such device, and the file named", err)
+	}
+
+	expanders := file(t, "x", 0o600)
+	if err := os.Mkdir(filepath.Join(string(expanders), bsgDir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(string(expanders), bsgDir, "expander-1:0"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := expanders.SMP(t.Context(), "expander-1:0", smp.SelfConfig()); !noDevice(err) || !strings.Contains(err.Error(), "expander-1:0") {
+		t.Errorf("an expander asked through a plain file = %v, want the kernel saying it is no such device, and the file named", err)
 	}
 }
 
@@ -90,5 +108,22 @@ func TestWhatIsNeverAsked(t *testing.T) {
 	}
 	if _, err := dir.Diagnostic(stopped, cardDevice, 0x01); !errors.Is(err, context.Canceled) {
 		t.Errorf("an enclosure asked once the round was stopped = %v, want it not asked", err)
+	}
+	if _, err := dir.Command(stopped, cardDevice, []byte{scsi.LogSense, 0, 0x4e, 0, 0, 0, 0, 0, 4, 0}, 4); !errors.Is(err, context.Canceled) {
+		t.Errorf("a disk asked for a page once the round was stopped = %v, want it not asked", err)
+	}
+	if _, err := dir.SMP(stopped, "expander-1:0", smp.SelfConfig()); !errors.Is(err, context.Canceled) {
+		t.Errorf("an expander asked once the round was stopped = %v, want it not asked", err)
+	}
+
+	// a command or a question that might change something is never sent, whatever device it is for
+	if _, err := dir.Command(t.Context(), cardDevice, []byte{0x2a, 0, 0, 0, 0, 0, 0, 0, 1, 0}, 512); err == nil || noDevice(err) {
+		t.Errorf("a write sent to a disk = %v, want it refused before anything is opened", err)
+	}
+	if _, err := dir.SMP(t.Context(), "expander-1:0", []byte{0x40, 0x91, 0, 9, 0, 0, 0, 0}); err == nil || noDevice(err) {
+		t.Errorf("an expander told to change a phy = %v, want it refused before anything is opened", err)
+	}
+	if _, err := dir.SMP(t.Context(), "../expander-1:0", smp.SelfConfig()); err == nil || noDevice(err) {
+		t.Errorf("an expander named with a path in it = %v, want it refused before anything is opened", err)
 	}
 }
