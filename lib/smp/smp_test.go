@@ -59,13 +59,20 @@ func TestAPhysEvents(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("the events read as %+v, want %+v", got, want)
 	}
+
+	// as data's expanders answer: four places for events, none set up
+	unset := answered(0x14, 0, 7, 0, 0, 0, 5, 0, 0, 0, 0, 3, 4)
+	unset = append(unset, make([]byte, 48)...)
+	if phy, got, err := smp.ReadPhyEvents(unset); !errors.Is(err, smp.ErrNone) || phy != 5 || got != nil {
+		t.Errorf("a phy with nothing set up = phy %d, %v (%v), want it said to have none", phy, got, err)
+	}
 }
 
-// An expander that has no such phy, or does not know the question, says so, and that is told from one that refused.
+// An expander that has no such phy, does not know the question or keeps no notices of a kind says so, and that is told from one that refused.
 func TestWhatAnExpanderDoesNotHave(t *testing.T) {
 	t.Parallel()
 
-	for _, result := range []byte{0x01, 0x10, 0x16} {
+	for _, result := range []byte{0x01, 0x10, 0x11, 0x16, 0x17, 0x2a} {
 		sent := answered(0x14, make([]byte, 12)...)
 		sent[2] = result
 		if _, _, err := smp.ReadPhyEvents(sent); !errors.Is(err, smp.ErrNone) {

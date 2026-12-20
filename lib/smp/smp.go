@@ -28,14 +28,18 @@ const Answer = 1028
 // allocated tells the expander how much room there is, in units of four bytes past the first four and before the check.
 const allocated = (Answer - 8) / 4
 
-// The results an expander gives for something it does not have.
+// The results an expander gives for something it does not have. An invalid field is how one says it keeps no notices of a kind.
 const (
 	resultUnknownFunction = 0x01
 	resultNoPhy           = 0x10
+	resultNoIndex         = 0x11
 	resultPhyVacant       = 0x16
+	resultUnknownSource   = 0x17
+	resultInvalidField    = 0x2a
 )
 
-// ErrNone is an expander that says it has no such thing: a question it does not know, or a phy it does not have or that has nothing in it.
+// ErrNone is an expander that says it has no such thing: a question it does not know, a phy it does not have or that has nothing in it, or a
+// kind of notice it does not keep.
 var ErrNone = errors.New("the expander has no such thing")
 
 // ErrShort is an answer cut off before what it says it holds.
@@ -65,7 +69,7 @@ func Result(sent []byte) error {
 	switch result := sent[2]; result {
 	case 0:
 		return nil
-	case resultUnknownFunction, resultNoPhy, resultPhyVacant:
+	case resultUnknownFunction, resultNoPhy, resultNoIndex, resultPhyVacant, resultUnknownSource, resultInvalidField:
 		return fmt.Errorf("%w: result %#02x", ErrNone, result)
 	default:
 		return fmt.Errorf("the expander refused question %#02x with result %#02x", sent[1], result)
@@ -127,7 +131,8 @@ const (
 	peakConnection  = 0x2e
 )
 
-// ReadPhyEvents reads what an expander counts on one phy, and which phy it is.
+// ReadPhyEvents reads what an expander counts on one phy, and which phy it is. A phy with nothing set up to count is ErrNone: an expander counts
+// nothing until told what to, and telling it is a change this does not make.
 func ReadPhyEvents(sent []byte) (phy int, out []Event, err error) {
 	if err := answer(functionPhyEvent, sent, 16); err != nil {
 		return 0, nil, err
@@ -146,6 +151,7 @@ func ReadPhyEvents(sent []byte) (phy int, out []Event, err error) {
 
 		switch source {
 		case 0:
+			continue
 		case peakBlocked:
 			out = append(out, Event{Name: "blocked_pathways", Kind: PeakCount, Value: float64(value & 0xff)})
 		case peakWait:
@@ -162,6 +168,10 @@ func ReadPhyEvents(sent []byte) (phy int, out []Event, err error) {
 
 			out = append(out, Event{Name: name, Kind: Counted, Value: float64(value)})
 		}
+	}
+
+	if out == nil {
+		return int(sent[9]), nil, fmt.Errorf("%w: nothing is set up to be counted on phy %d", ErrNone, sent[9])
 	}
 
 	return int(sent[9]), out, nil

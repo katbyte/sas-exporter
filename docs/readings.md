@@ -274,7 +274,8 @@ Some parts are off unless `--extra` (`SAS_EXPORTER_EXTRA`) turns them on: `--ext
 
 - The questions of a disk are answered by the disk, and may wake one that has spun down.
 - smartctl_exporter has much the same of each disk. These are for a machine without it.
-- A disk or an expander that says it has no such page is not asked for it again.
+- An expander counts events on its phys only once told what to count, which this does not do. The LSI chips on Supermicro backplanes come with nothing set up, so on them `expander-phy-events` stays empty.
+- A disk or an expander that says it has no such page, or has nothing set up, is not asked for it again.
 - One that takes seconds to fail is not asked again until the program is restarted. See [what needs root](root.md).
 
 ### The extras' readings

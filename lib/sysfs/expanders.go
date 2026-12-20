@@ -92,7 +92,8 @@ func (x *expanderAsking) expander(ctx context.Context, n *node) error {
 				continue
 			}
 
-			sent, err := x.ask(ctx, n.name, e.SASAddress, "phy "+strconv.Itoa(number)+"'s events", smp.PhyEvents(number))
+			question := smp.PhyEvents(number)
+			sent, err := x.ask(ctx, n.name, e.SASAddress, "phy "+strconv.Itoa(number)+"'s events", question)
 			if err != nil {
 				return err
 			}
@@ -101,6 +102,11 @@ func (x *expanderAsking) expander(ctx context.Context, n *node) error {
 			}
 
 			phy, events, err := smp.ReadPhyEvents(sent)
+			if errors.Is(err, smp.ErrNone) {
+				x.none(e.SASAddress, question)
+
+				continue
+			}
 			if err != nil {
 				x.fail(fmt.Errorf("%s: phy %d: %w", n.name, number, err))
 
@@ -151,6 +157,13 @@ func (x *expanderAsking) expander(ctx context.Context, n *node) error {
 	return nil
 }
 
+// none notes an expander at that address has no answer to a question, which it is not asked again.
+func (x *expanderAsking) none(at string, question []byte) {
+	x.k.mu.Lock()
+	x.k.none[at+"\x00"+string(question)] = true
+	x.k.mu.Unlock()
+}
+
 // ask asks one expander one question, and gives its answer, or nothing when it did not give one. An expander that says it has no answer to the
 // question is not asked it again. One that takes seconds to fail is the last asked this round and is not asked again, as the card's driver resets
 // the card over an expander that does not answer. The error is only for what stops every expander being asked: being kept out, or stopped.
@@ -176,9 +189,7 @@ func (x *expanderAsking) ask(ctx context.Context, expander, at, what string, que
 	case err == nil:
 		return sent, nil
 	case errors.Is(err, smp.ErrNone):
-		x.k.mu.Lock()
-		x.k.none[key] = true
-		x.k.mu.Unlock()
+		x.none(at, question)
 	case kept(err) || ctx.Err() != nil:
 		return nil, err
 	case took >= slow:

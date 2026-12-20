@@ -260,14 +260,14 @@ func TestADiskSlowToFailAPage(t *testing.T) {
 	})
 }
 
-// expanders stands in for the expanders: each phy's events, a phy with nothing in it, the faults it has recorded and its notices.
+// expanders stands in for the expanders: each phy's events, a phy with nothing set up to count, the faults it has recorded and its notices.
 type expanders struct {
 	asked map[string]int
 	slow  bool
 }
 
 func (x *expanders) smp(_ context.Context, expander string, question []byte) ([]byte, error) {
-	x.asked[expander+" "+string(question[:2])+string(question[9%len(question)])]++
+	x.asked[expander+" "+string(question)]++
 	if x.slow {
 		time.Sleep(10 * time.Second)
 
@@ -276,8 +276,9 @@ func (x *expanders) smp(_ context.Context, expander string, question []byte) ([]
 
 	switch question[1] {
 	case 0x14:
+		// the second phy has nothing set up to count, as each of data's has: four places for events, none filled
 		if question[9] == 1 {
-			return []byte{0x41, 0x14, 0x16, 0}, nil
+			return append([]byte{0x41, 0x14, 0, 0x0f, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 3, 4}, make([]byte, 48)...), nil
 		}
 
 		sent := []byte{0x41, 0x14, 0, 0, 0, 0, 0, 0, 0, question[9], 0, 0, 0, 0, 3, 1, 0, 0, 0, 0x01, 0, 0, 0, 7, 0, 0, 0, 0}
@@ -286,8 +287,9 @@ func (x *expanders) smp(_ context.Context, expander string, question []byte) ([]
 	case 0x03:
 		return append([]byte{0x41, 0x03, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 4, 0, 0, 0, 0, 0, 0, 1}, 0x21, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), nil
 	case 0x06:
+		// data's expanders keep one kind of notice, and say the rest are an invalid field
 		if question[4] != smp.BroadcastChange {
-			return []byte{0x41, 0x06, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0}, nil
+			return []byte{0x41, 0x06, 0x2a, 0}, nil
 		}
 
 		return []byte{0x41, 0x06, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 0xff, 0, 0, 0, 5, 0, 0}, nil
@@ -296,8 +298,8 @@ func (x *expanders) smp(_ context.Context, expander string, question []byte) ([]
 	return nil, errors.New("no such question")
 }
 
-// Each expander is asked what it counts on each phy, the faults it has recorded and the notices it has sent; a phy with nothing in it is asked
-// once and not again.
+// Each expander is asked what it counts on each phy, the faults it has recorded and the notices it has sent. A phy with nothing set up to count,
+// and a kind of notice it does not keep, are asked about once and not again.
 func TestWhatAnExpanderSaysOfItself(t *testing.T) {
 	t.Parallel()
 
@@ -325,8 +327,11 @@ func TestWhatAnExpanderSaysOfItself(t *testing.T) {
 	if _, err := k.Sensors(t.Context(), card); err != nil {
 		t.Fatal(err)
 	}
-	if empty, full := x.asked["expander-1:0 \x40\x14\x01"], x.asked["expander-1:0 \x40\x14\x00"]; empty != 1 || full != 2 {
+	if empty, full := x.asked["expander-1:0 "+string(smp.PhyEvents(1))], x.asked["expander-1:0 "+string(smp.PhyEvents(0))]; empty != 1 || full != 2 {
 		t.Errorf("over two rounds the empty phy was asked %d times and the other %d, want 1 and 2", empty, full)
+	}
+	if kept, other := x.asked["expander-1:0 "+string(smp.Broadcasts(smp.BroadcastChange))], x.asked["expander-1:0 "+string(smp.Broadcasts(smp.BroadcastSES))]; kept != 2 || other != 1 {
+		t.Errorf("over two rounds the kind of notice it keeps was asked about %d times and one it does not %d, want 2 and 1", kept, other)
 	}
 
 	// nothing is asked of an expander unless turned on
