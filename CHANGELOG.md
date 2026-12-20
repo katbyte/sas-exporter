@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-20)
 
 - **Extras, off unless turned on**: `--extra` (`SAS_EXPORTER_EXTRA`) names them, or `all`.
 - **Each disk's own errors, bad blocks, wear, cycles and power settings**, and errors at its end of each link. *Root*.
