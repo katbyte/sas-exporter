@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Built on go-kt 0.10.0.**
+
 ## 0.5.0 (2026-12-20)
 
 - **Extras, off unless turned on**: `--extra` (`SAS_EXPORTER_EXTRA`) names them, or `all`.
