@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Built on go-kt 0.10.0.**
+- **Built on go-kt 0.12.1.**
 
 ## 0.5.0 (2026-12-20)
 
