@@ -2,7 +2,6 @@
 
 [![GitHub release](https://img.shields.io/github/v/release/katbyte/sas-exporter?color=blueviolet)](https://github.com/katbyte/sas-exporter/releases/latest)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/katbyte/sas-exporter?color=00ADD8)](https://github.com/katbyte/sas-exporter/blob/main/go.mod)
-[![License](https://img.shields.io/github/license/katbyte/sas-exporter?color=blue)](https://github.com/katbyte/sas-exporter/blob/main/LICENSE)
 ![build](https://github.com/katbyte/sas-exporter/actions/workflows/build.yaml/badge.svg)
 ![tests](https://github.com/katbyte/sas-exporter/actions/workflows/pr-tests.yaml/badge.svg)
 ![acceptance](https://github.com/katbyte/sas-exporter/actions/workflows/pr-acceptance.yaml/badge.svg)
