@@ -3,6 +3,8 @@
 ## Unreleased
 
 - **Built on go-kt 0.12.1.**
+- **Signed releases**, each with a record of how it was built. `gh attestation verify` checks a download.
+- **A release needs a signed tag.** One made without `git tag -s` stops before anything is built.
 
 ## 0.5.0 (2026-12-20)
 

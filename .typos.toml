@@ -26,6 +26,8 @@ locale = "en"
 # linter names
 decorder = "decorder"
 importas = "importas"
+# the file a release's build record is published in
+intoto = "intoto"
 # the kernel's own names: a card's error count files in /sys (aer_dev_*), and the request an expander is asked with (dout_*)
 aer = "aer"
 dout = "dout"

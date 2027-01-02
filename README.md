@@ -24,6 +24,13 @@ brew install katbyte/tap/sas-exporter               # Homebrew on Linux
 
 or a ready-built program from the [releases](https://github.com/katbyte/sas-exporter/releases/latest). Linux only: it reads the Linux kernel's `/sys`.
 
+Every release is signed with cosign and carries a record of how it was built. To check a download, or the image:
+
+```bash
+gh attestation verify sas-exporter_*_linux_amd64.tar.gz --repo katbyte/sas-exporter
+gh attestation verify oci://ghcr.io/katbyte/sas-exporter:latest --repo katbyte/sas-exporter
+```
+
 ## Quick start
 
 Run it on the machine the cards are in.
